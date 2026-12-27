@@ -1,0 +1,4 @@
+ALTER TABLE "identity_interkeys" ALTER COLUMN "secret_hash" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "identity_interkeys" ADD COLUMN "secret_encrypted" text;--> statement-breakpoint
+ALTER TABLE "identity_interkeys" ADD CONSTRAINT "identity_interkeys_inbound_hashes" CHECK (("identity_interkeys"."direction" = 'inbound') = ("identity_interkeys"."secret_hash" IS NOT NULL));--> statement-breakpoint
+ALTER TABLE "identity_interkeys" ADD CONSTRAINT "identity_interkeys_outbound_encrypts" CHECK (("identity_interkeys"."direction" = 'outbound') = ("identity_interkeys"."secret_encrypted" IS NOT NULL));

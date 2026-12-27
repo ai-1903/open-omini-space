@@ -1,0 +1,42 @@
+{
+  "id": "identityConsent",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "userId",
+      "kind": "string"
+    },
+    {
+      "name": "userLabel",
+      "kind": "string"
+    },
+    {
+      "name": "clientId",
+      "kind": "string"
+    },
+    {
+      "name": "clientName",
+      "kind": "string"
+    },
+    {
+      "name": "productName",
+      "kind": "string"
+    },
+    {
+      "name": "scopes",
+      "kind": "json"
+    },
+    {
+      "name": "grantedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "revokedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

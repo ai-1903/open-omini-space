@@ -1,0 +1,136 @@
+{
+  "id": "article",
+  "version": 8,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "slug",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "excerpt",
+      "kind": "string"
+    },
+    {
+      "name": "publishedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "isPinned",
+      "kind": "boolean"
+    },
+    {
+      "name": "cover",
+      "kind": "json"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "requiresEntitlement",
+      "kind": "boolean"
+    },
+    {
+      "name": "content",
+      "kind": "string"
+    },
+    {
+      "name": "contentFormat",
+      "kind": "enum",
+      "values": [
+        "markdown",
+        "lexical"
+      ]
+    },
+    {
+      "name": "plainText",
+      "kind": "string"
+    },
+    {
+      "name": "seoTitle",
+      "kind": "string"
+    },
+    {
+      "name": "seoDescription",
+      "kind": "string"
+    },
+    {
+      "name": "viewCount",
+      "kind": "number"
+    },
+    {
+      "name": "likeCount",
+      "kind": "number"
+    },
+    {
+      "name": "ageRating",
+      "kind": "enum",
+      "values": [
+        "all",
+        "r13",
+        "r13-guardian",
+        "r16",
+        "r18",
+        "r18g"
+      ]
+    },
+    {
+      "name": "expiresAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "watermark",
+      "kind": "boolean"
+    },
+    {
+      "name": "license",
+      "kind": "enum",
+      "values": [
+        "none",
+        "all-rights-reserved",
+        "cc-by",
+        "cc-by-sa",
+        "cc-by-nc",
+        "cc-by-nd",
+        "cc-by-nc-sa",
+        "cc-by-nc-nd",
+        "apache-2.0",
+        "public-domain"
+      ]
+    },
+    {
+      "name": "mlDisclosure",
+      "kind": "enum",
+      "values": [
+        "original",
+        "polish",
+        "outline",
+        "proofread",
+        "rewrite",
+        "assisted",
+        "generated",
+        "title",
+        "image",
+        "custom"
+      ]
+    },
+    {
+      "name": "mlDisclosureCustom",
+      "kind": "string"
+    },
+    {
+      "name": "customBanner",
+      "kind": "json"
+    }
+  ]
+}

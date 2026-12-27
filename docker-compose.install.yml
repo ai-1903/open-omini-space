@@ -1,0 +1,137 @@
+# icerya-space — 装好的站点所运行的栈
+#
+# 由安装脚本写入安装目录，**用预构建镜像启动，不从源码构建**：
+#
+#   docker compose -f docker-compose.install.yml up -d --wait db
+#   docker compose -f docker-compose.install.yml run --rm --no-deps app migrate
+#   docker compose -f docker-compose.install.yml up -d --wait app
+#   → http://localhost:5500
+#
+# 与 docker-compose.prod.yml 的差别，逐条：
+#
+#   build: -> image:          目标机器上无源码，也无构建工具链。镜像由安装包带进来，
+#                             用 docker load 装好。
+#
+#   db 不发布端口             prod 那份把 5434 映射出来，只是为了在宿主上执行
+#                             pnpm db:migrate（见那边的注释）。迁移现在在容器里执行，
+#                             该理由已经不存在；少发布一个端口就少一处冲突，也少一面
+#                             暴露。要看库：
+#                             docker compose -f docker-compose.install.yml exec db \
+#                               psql -U icerya icerya_space
+#
+#   app 有 healthcheck        prod 那份没有。这里加它有一个具体用途：安装脚本要能确定
+#                             地等到「站点真的在服务」，而不是等到容器进程还在。
+#                             注意它不参与 A/B 回滚 —— 回滚判据在 entrypoint 里，是
+#                             「上一次启动活得不到 15 秒」，与健康检查无关。
+#
+#   卷名与网络名不同          不与源码部署那两套共用。同一台机器上三套栈各跑各的。
+#
+# ⚠️ **depends_on 的 service_healthy 只保证 db 先于 app，不保证迁移先于 app。**
+#    全新机器上 app 会立刻启动、撞上 schema 断言、以 restart 无限重启。顺序必须由
+#    安装脚本显式保证（见文件开头的三条命令）。
+#
+# ⚠️ 两个服务必须挂在同一张网络上。少了 networks 一行，compose 会为未声明的服务自动
+#    建一张 …_default，两边网络就此分家 —— 症状是容器看着好好的、日志里连 Ready 都
+#    打出来了，只有真正查库的那一刻才失败。
+#
+# ⚠️ 挂载点 /app-releases 与 /app/storage/uploads 是承重的，不要改：跑起来的那份代码
+#    在版本卷里，而上传卷的位置由 src/lib/services/storage.ts 定死。
+#
+# ⚠️ **必须在安装目录里执行，不要在源码目录里执行。** compose 会自动读取与 compose
+#    文件同级的那份 .env，而源码目录里那份属于开发栈（APP_PORT=6600、
+#    POSTGRES_PASSWORD 是开发口令）。从源码目录启动会静默用上开发栈的取值 ——
+#    端口与数据库口令两样都会串。安装脚本始终在安装目录里操作，正常路径上不会遇到。
+
+name: icerya-space-install
+
+services:
+  db:
+    # 打包时把 postgres:18-alpine 重打成这个名字随包走。用本地 tag 而不是上游 tag，
+    # 是为了让 docker load 不会覆盖用户自己的同名镜像，卸载时也能干净删掉。
+    image: icerya-space-db:18
+    container_name: icerya-space-install-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-icerya}
+      # 无默认值：缺了就当场报错，而不是静默退回到一个公开的弱口令。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未配置}
+      POSTGRES_DB: ${POSTGRES_DB:-icerya_space}
+      # 与另外两套同一条：固定排序规则，让索引顺序在不同机器上可复现。
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      # Postgres 18+ 期望挂到上一级：镜像把数据放在版本号子目录里，直接挂 …/data 会让
+      # entrypoint 拒绝启动。
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-icerya} -d ${POSTGRES_DB:-icerya_space}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - icerya-space
+
+  app:
+    # 完整镜像引用，由安装脚本写入 .env。无默认值：.env 被截断时要当场报错，而不是去
+    # 拉一个并不存在的 latest（本栈不连任何镜像仓库，拉取只会以费解的方式失败）。
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF 未配置}
+    container_name: icerya-space-install-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-icerya}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-icerya_space}
+      NEXT_TELEMETRY_DISABLED: "1"
+      # 站点时区。不是装饰：维护模式的时间表存的是不带偏移的墙上时间字符串，Node 按
+      # 运行环境的本地时区解释。不设的话容器跑在 UTC，站主选 12:00 得到的是 UTC 12:00，
+      # 时间表静默不触发。安装脚本按宿主时区填写本项。
+      TZ: "${TZ:-Asia/Shanghai}"
+      # 全站主密钥。由安装脚本以 docker compose run --rm --no-deps app keygen 生成。
+      # 与数据库口令同一级别的凭据：换机器时把它连同数据卷一起带走。覆盖它等于已加密
+      # 的值永久解不开，且不会有任何报错。
+      SYSTEM_KEY: "${SYSTEM_KEY:-}"
+      # 这里不写 PORT —— 镜像本来就带着 ENV PORT=3000，容器内始终是 3000。
+    ports:
+      - "${APP_PORT:-5500}:3000"
+    volumes:
+      - uploads:/app/storage/uploads
+      - releases:/app-releases
+      # .env 只读挂进去。容器里 <槽>/.env 是指向 /app/.env 的符号链接（见
+      # docker/entrypoint.sh 的 link_shared），后台「环境变量」那一页读它。
+      # 只读是对的：容器内的进程本来就不该改它。
+      - ./.env:/app/.env:ro
+    healthcheck:
+      # 判据是「站点在服务 HTTP」，而不是某个具体状态码：全新站点的 / 可能回 200，也可
+      # 能回 3xx，两者都说明应用已经越过 schema 断言起来了。5xx 与连不上才算不健康。
+      # 用 node 而不是 wget：wget 对 3xx 的处理在 BusyBox 上不可靠，而 node 本来就在
+      # 镜像里。也刻意不用 curl —— 镜像里没有它。
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - icerya-space
+
+volumes:
+  db-data:
+    name: icerya-space-install-db-data
+  uploads:
+    name: icerya-space-install-uploads
+  releases:
+    name: icerya-space-install-releases
+
+networks:
+  icerya-space:
+    name: icerya-space-install-net

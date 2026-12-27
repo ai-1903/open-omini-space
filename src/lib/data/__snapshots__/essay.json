@@ -1,0 +1,92 @@
+{
+  "id": "essay",
+  "version": 7,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "slug",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "publishedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "mood",
+      "kind": "string"
+    },
+    {
+      "name": "weather",
+      "kind": "string"
+    },
+    {
+      "name": "bookmark",
+      "kind": "boolean"
+    },
+    {
+      "name": "recipient",
+      "kind": "string"
+    },
+    {
+      "name": "sender",
+      "kind": "string"
+    },
+    {
+      "name": "isPrivate",
+      "kind": "boolean"
+    },
+    {
+      "name": "topic",
+      "kind": "json"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "content",
+      "kind": "string"
+    },
+    {
+      "name": "contentFormat",
+      "kind": "enum",
+      "values": [
+        "markdown",
+        "lexical"
+      ]
+    },
+    {
+      "name": "plainText",
+      "kind": "string"
+    },
+    {
+      "name": "excerpt",
+      "kind": "string"
+    },
+    {
+      "name": "seoTitle",
+      "kind": "string"
+    },
+    {
+      "name": "seoDescription",
+      "kind": "string"
+    },
+    {
+      "name": "likeCount",
+      "kind": "number"
+    },
+    {
+      "name": "viewCount",
+      "kind": "number"
+    }
+  ]
+}

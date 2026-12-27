@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "identity_clients_system_unique" ON "identity_clients" USING btree ("is_system") WHERE "identity_clients"."is_system";--> statement-breakpoint
+CREATE UNIQUE INDEX "identity_products_system_unique" ON "identity_products" USING btree ("is_system") WHERE "identity_products"."is_system";

@@ -1,0 +1,21 @@
+schema: icerya.page-template/v1
+id: system.blocks
+label: 块页面
+owner: system
+version: 1
+description: 以块为单位排布内容，正文由块列表渲染。
+allowAsHomepage: true
+body: HIDE
+chrome:
+  siteChrome: true
+  width: article
+  toc: true
+forms:
+  blocks:
+    route: system.blocks
+    label: 页面内容
+    display: form
+    empty: hidden
+blocks:
+  - type: form
+    id: blocks

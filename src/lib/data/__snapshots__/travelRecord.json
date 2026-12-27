@@ -1,0 +1,144 @@
+{
+  "id": "travelRecord",
+  "version": 5,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "region",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "country",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "cover",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "tag",
+      "kind": "string",
+      "max": 100
+    },
+    {
+      "name": "transportKind",
+      "kind": "enum",
+      "values": [
+        "train",
+        "flight",
+        "ship",
+        "driving"
+      ]
+    },
+    {
+      "name": "carrier",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "code",
+      "kind": "string",
+      "max": 60
+    },
+    {
+      "name": "departure",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "arrival",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "departAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "arriveAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "gateway",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "logo",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "ticketBackground",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "departureCode",
+      "kind": "string",
+      "max": 8
+    },
+    {
+      "name": "arrivalCode",
+      "kind": "string",
+      "max": 8
+    },
+    {
+      "name": "startedOn",
+      "kind": "string",
+      "max": 10
+    },
+    {
+      "name": "endedOn",
+      "kind": "string",
+      "max": 10
+    },
+    {
+      "name": "summary",
+      "kind": "string"
+    },
+    {
+      "name": "sortOrder",
+      "kind": "number"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "content",
+      "kind": "string"
+    },
+    {
+      "name": "boundArticleCategoryIds",
+      "kind": "json"
+    },
+    {
+      "name": "boundEssayTopicIds",
+      "kind": "json"
+    },
+    {
+      "name": "boundTags",
+      "kind": "json"
+    },
+    {
+      "name": "articles",
+      "kind": "json"
+    },
+    {
+      "name": "essays",
+      "kind": "json"
+    }
+  ]
+}

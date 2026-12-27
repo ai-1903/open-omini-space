@@ -1,0 +1,11 @@
+/*
+ * 页面「应用」模板的外壳规则（0.40）。
+ *
+ * blank 模板要求不渲染站点页头与页脚，而页头页脚由路由组布局渲染，页面自身无法移除
+ * 布局节点。因此页面在外壳上留下 data-page-chrome="off" 标记，本文件据此隐藏两处；
+ * 隐藏使用 display:none，读屏与焦点顺序同样不再经过页头与页脚。
+ */
+html:has([data-page-chrome="off"]) header[data-nav-mode],
+html:has([data-page-chrome="off"]) [data-site-footer] {
+  display: none;
+}

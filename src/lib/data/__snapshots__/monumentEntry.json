@@ -1,0 +1,57 @@
+{
+  "id": "monumentEntry",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "message",
+      "kind": "string"
+    },
+    {
+      "name": "kind",
+      "kind": "enum",
+      "values": [
+        "annual",
+        "single"
+      ]
+    },
+    {
+      "name": "startsOn",
+      "kind": "string",
+      "max": 10
+    },
+    {
+      "name": "endsOn",
+      "kind": "string",
+      "max": 10
+    },
+    {
+      "name": "level",
+      "kind": "enum",
+      "values": [
+        "normal",
+        "zero"
+      ]
+    },
+    {
+      "name": "enabled",
+      "kind": "boolean"
+    },
+    {
+      "name": "sortOrder",
+      "kind": "number"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

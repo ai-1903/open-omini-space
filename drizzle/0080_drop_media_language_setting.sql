@@ -1,0 +1,12 @@
+-- 删除 `apps.cloud.media.language` 设置行。
+--
+-- 影视资料返回语言改为跟随站点声明语言（`site.language`，与 `<html lang>` 同源），
+-- 服务层读 `getSiteConfig().language`，不再单独存一项。无注册项的行会被「自定义配置项」
+-- 页面当作站主自建配置，而该键已无读取方，故一并删除。
+--
+-- 本迁移只删该表数据行，不改表结构。清理范围限于 `site_settings`：开发模式开启时，
+-- `dev_snapshot.rows` 保存整份快照，其中可能仍带该键，此处不清理快照。快照记录开启
+-- 时刻的设置原样，改写会令恢复结果与记录不一致；恢复快照后该行会重新写回
+-- `site_settings`，但无注册项、无读取方，界面仅将其列为自定义配置项，可手工删除，
+-- 不影响影视检索。
+DELETE FROM "site_settings" WHERE "key" = 'apps.cloud.media.language';

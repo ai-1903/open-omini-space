@@ -1,0 +1,1 @@
+ALTER TABLE "gallery_photos" ADD COLUMN "location_name" text DEFAULT '' NOT NULL;

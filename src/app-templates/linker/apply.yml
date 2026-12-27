@@ -1,0 +1,22 @@
+schema: icerya.page-template/v1
+id: linker.apply
+label: 友链申请
+owner: linker
+version: 1
+description: 展示本站资料与友链申请规范，并接收友链申请。
+body: HIDE
+chrome:
+  siteChrome: true
+  width: content
+  toc: false
+blocks:
+  - type: component
+    id: linker.apply
+    slots:
+      rules: rules
+forms:
+  rules:
+    route: linker.form.rules
+    label: 友链申请规范
+    display: list
+    empty: hidden

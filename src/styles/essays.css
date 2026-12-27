@@ -1,0 +1,567 @@
+/*
+ * 随笔前台的电子手记语言。
+ *
+ * 层级只用语义 token 的明度差（--background / --card / --surface-quiet）与留白建立；
+ * 颜色一律引用 globals.css 的令牌，不在此处写死色值。
+ */
+
+/* 返回链接 */
+.essay-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-bottom: 1rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.essay-back-link:hover {
+    color: var(--foreground);
+}
+
+/* 列表：最新一篇的电子手记抽屉 */
+.essay-latest-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    background: var(--card);
+    box-shadow: var(--essay-drawer-shadow);
+}
+
+.essay-latest-cover {
+    position: relative;
+    display: flex;
+    min-height: 20rem;
+    background: var(--surface-quiet);
+}
+
+.essay-latest-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.essay-latest-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+        to top,
+        var(--essay-cover-scrim-strong) 0%,
+        var(--essay-cover-scrim-mid) 42%,
+        transparent 74%
+    );
+}
+
+.essay-latest-cover-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 1.75rem 1.75rem 1.25rem;
+    color: var(--essay-on-cover);
+}
+
+.essay-latest-chip {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+    background: var(--essay-chip-bg);
+    color: var(--essay-on-cover);
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    backdrop-filter: blur(8px);
+}
+
+.essay-latest-cover .essay-meta {
+    margin-top: 0.625rem;
+    color: var(--essay-on-cover-muted);
+}
+
+.essay-latest-cover .essay-meta a:hover {
+    color: var(--essay-on-cover);
+}
+
+.essay-latest-cover-title {
+    margin: 0.5rem 0 0;
+    color: var(--essay-on-cover);
+    font-size: 1.875rem;
+    line-height: 1.28;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.essay-latest-cover-title a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.essay-latest-cover-title a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.essay-latest-plain {
+    padding: 1.75rem 1.75rem 1.5rem;
+    background: var(--surface-quiet);
+}
+
+.essay-latest-plain .essay-latest-chip {
+    background: var(--card);
+    color: var(--muted-foreground);
+}
+
+.essay-latest-plain .essay-meta {
+    margin-top: 0.625rem;
+}
+
+.essay-latest-plain-title {
+    margin: 0.625rem 0 0;
+    font-size: 1.875rem;
+    line-height: 1.28;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.essay-latest-plain-title a {
+    text-decoration: none;
+}
+
+.essay-latest-plain-title a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.essay-latest-body {
+    padding: 1.375rem 1.75rem 0;
+}
+
+.essay-latest-excerpt {
+    max-height: 13rem;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+}
+
+.essay-latest-excerpt > :first-child {
+    margin-top: 0;
+}
+
+.essay-latest-excerpt > :last-child {
+    margin-bottom: 0;
+}
+
+.essay-latest-locked {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1.375rem 1.75rem 1.5rem;
+}
+
+.essay-latest-locked p {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+}
+
+.essay-latest-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 1.125rem;
+    padding: 0.875rem 1.75rem 1.125rem;
+    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+}
+
+.essay-latest-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    color: var(--foreground);
+    text-decoration: none;
+}
+
+.essay-latest-more:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+/* 更早的随笔：年份小标签 + hairline，行内标题在前、元信息在后 */
+.essay-year-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0 0 0.25rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+}
+
+.essay-year-head::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.essay-row {
+    padding: 1.125rem 0;
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.essay-row:last-child {
+    border-bottom: 0;
+}
+
+.essay-row-top {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+}
+
+.essay-row-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.55;
+}
+
+.essay-row-title a {
+    text-decoration: none;
+}
+
+.essay-row-title a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+}
+
+.essay-row-date {
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* 详情：电子信，表面明度差分层 */
+.essay-message-head {
+    padding: 2rem 2.25rem 1.75rem;
+    border-radius: 1.5rem;
+    background: var(--surface-quiet);
+}
+
+.essay-message-from {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin-bottom: 0.75rem;
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    line-height: 1.7;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.essay-message-body {
+    max-width: var(--essay-body-width);
+    margin: 2.25rem auto 0;
+}
+
+.essay-message-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 3.5rem;
+    padding: 0.875rem 1.25rem;
+    border-radius: 1rem;
+    background: var(--surface-quiet);
+    font-size: 0.875rem;
+}
+
+.essay-footer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.essay-footer-link:hover {
+    color: var(--foreground);
+}
+
+/* 喜欢 / 分享：浅色纯白微抬升，深色比信头色块亮一档 */
+.essay-action-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--essay-action-border);
+    border-radius: 9999px;
+    background: var(--essay-action-bg);
+    color: var(--foreground);
+    font-size: 0.75rem;
+    line-height: 1;
+    box-shadow: var(--essay-action-shadow);
+    transition:
+        background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard);
+}
+
+.essay-action-pill:hover {
+    background: var(--essay-action-bg-hover);
+}
+
+/* 专题 */
+.essay-topic-panel {
+    margin-top: 1.75rem;
+    padding: 1.5rem 1.75rem;
+    border-radius: 1.25rem;
+    background: var(--surface-quiet);
+}
+
+.essay-topic-panel > div > :first-child {
+    margin-top: 0;
+}
+
+.essay-topic-panel > div > :last-child {
+    margin-bottom: 0;
+}
+
+.essay-topic-list {
+    margin-top: 0.75rem;
+}
+
+.essay-topic-row {
+    padding: 1.25rem 0;
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.essay-topic-row:last-child {
+    border-bottom: 0;
+}
+
+.essay-topic-title {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.essay-topic-title a {
+    text-decoration: none;
+}
+
+.essay-topic-title a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+/* 密码门 */
+.essay-gate-card {
+    margin: 0 auto;
+    max-width: 28rem;
+    padding: 2.25rem 2.5rem 2.5rem;
+    border-radius: 1.5rem;
+    background: var(--surface-quiet);
+}
+
+.essay-gate-title {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.essay-gate-desc {
+    margin: 0.625rem 0 0;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+    line-height: 1.7;
+}
+
+.essay-gate-field {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--essay-action-border);
+    border-radius: 0.75rem;
+    background: var(--background);
+    box-shadow: var(--essay-field-shadow);
+    transition:
+        border-color var(--duration-fast) var(--ease-standard),
+        box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.essay-gate-field:focus-within {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent);
+}
+
+.essay-gate-field[data-invalid="true"] {
+    border-color: var(--destructive);
+    background: color-mix(in oklab, var(--destructive) 6%, var(--background));
+    box-shadow: 0 0 0 1px var(--destructive);
+}
+
+.essay-gate-field[data-invalid="true"]:focus-within {
+    box-shadow:
+        0 0 0 1px var(--destructive),
+        0 0 0 4px color-mix(in oklab, var(--destructive) 20%, transparent);
+}
+
+.essay-gate-input {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    outline: none;
+}
+
+.essay-gate-input::placeholder {
+    color: var(--muted-foreground);
+}
+
+.essay-gate-error {
+    min-height: 1.25rem;
+    margin: 0.5rem 0 0;
+    color: var(--destructive);
+    font-size: 0.75rem;
+    line-height: 1.6;
+}
+
+.essay-unlock-reveal {
+    overflow: hidden;
+    transition-property: height, opacity;
+    transition-duration: var(--essay-unlock-duration);
+    transition-timing-function: var(--essay-unlock-ease);
+}
+
+.essay-unlock-heading:focus {
+    outline: none;
+}
+
+.essay-unlock-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0.75rem 0 0;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+    .essay-latest-card {
+        border-radius: 1.125rem;
+    }
+
+    .essay-latest-cover {
+        min-height: 12.5rem;
+    }
+
+    .essay-latest-cover-content {
+        padding: 1.25rem 1.125rem 1.125rem;
+    }
+
+    .essay-latest-cover-title,
+    .essay-latest-plain-title {
+        font-size: 1.5rem;
+        line-height: 1.3;
+    }
+
+    .essay-latest-plain {
+        padding: 1.25rem 1.125rem 1.125rem;
+    }
+
+    .essay-latest-body {
+        padding: 1.125rem 1.125rem 0;
+    }
+
+    .essay-latest-excerpt {
+        max-height: 9.5rem;
+    }
+
+    .essay-latest-locked {
+        padding: 1.125rem 1.125rem 1.25rem;
+    }
+
+    .essay-latest-footer {
+        padding: 0.75rem 1.125rem 1rem;
+    }
+
+    .essay-row-top {
+        gap: 0.75rem;
+    }
+
+    .essay-message-head {
+        padding: 1.5rem 1.25rem 1.375rem;
+        border-radius: 1.25rem;
+    }
+
+    .essay-message-body {
+        margin-top: 1.75rem;
+    }
+
+    .essay-message-footer {
+        margin-top: 2.5rem;
+    }
+
+    .essay-topic-panel {
+        padding: 1.25rem;
+        border-radius: 1.125rem;
+    }
+
+    .essay-topic-title {
+        font-size: 1.0625rem;
+    }
+
+    .essay-gate-card {
+        padding: 1.75rem 1.25rem 2rem;
+        border-radius: 1.25rem;
+    }
+
+    .essay-gate-title {
+        font-size: 1.5rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .essay-unlock-reveal {
+        transition-duration: 0s;
+    }
+}

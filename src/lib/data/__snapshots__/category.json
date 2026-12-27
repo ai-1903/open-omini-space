@@ -1,0 +1,28 @@
+{
+  "id": "category",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "name",
+      "kind": "string",
+      "max": 100
+    },
+    {
+      "name": "slug",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "description",
+      "kind": "string"
+    },
+    {
+      "name": "depth",
+      "kind": "number"
+    }
+  ]
+}

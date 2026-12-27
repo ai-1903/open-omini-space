@@ -1,0 +1,82 @@
+{
+  "id": "identityClient",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "clientId",
+      "kind": "string"
+    },
+    {
+      "name": "name",
+      "kind": "string"
+    },
+    {
+      "name": "description",
+      "kind": "string"
+    },
+    {
+      "name": "logoUrl",
+      "kind": "string"
+    },
+    {
+      "name": "productId",
+      "kind": "string"
+    },
+    {
+      "name": "productName",
+      "kind": "string"
+    },
+    {
+      "name": "allowedOrigins",
+      "kind": "json"
+    },
+    {
+      "name": "redirectUris",
+      "kind": "json"
+    },
+    {
+      "name": "allowedScopes",
+      "kind": "json"
+    },
+    {
+      "name": "clientType",
+      "kind": "enum",
+      "values": [
+        "confidential",
+        "public"
+      ]
+    },
+    {
+      "name": "status",
+      "kind": "enum",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    {
+      "name": "isSystem",
+      "kind": "boolean"
+    },
+    {
+      "name": "hasSecret",
+      "kind": "boolean"
+    },
+    {
+      "name": "activeConsentCount",
+      "kind": "number"
+    },
+    {
+      "name": "lastUsedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "createdAt",
+      "kind": "timestamp"
+    }
+  ]
+}

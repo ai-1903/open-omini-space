@@ -1,0 +1,12 @@
+schema: icerya.page-template/v1
+id: system.full-width
+label: 全宽
+owner: system
+version: 1
+description: 保留页头页脚，正文取消版心宽度限制。
+body: TOP
+chrome:
+  siteChrome: true
+  width: wide
+  toc: false
+blocks: []

@@ -1,0 +1,2 @@
+ALTER TABLE "identity_totp_credentials" DROP CONSTRAINT "identity_totp_credentials_secret_prefixed";--> statement-breakpoint
+ALTER TABLE "identity_totp_credentials" ADD CONSTRAINT "identity_totp_credentials_secret_prefixed" CHECK ("identity_totp_credentials"."secret_encrypted" LIKE 'enc:v2:%');

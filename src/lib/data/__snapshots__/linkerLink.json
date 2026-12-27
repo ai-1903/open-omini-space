@@ -1,0 +1,53 @@
+{
+  "id": "linkerLink",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "name",
+      "kind": "string",
+      "max": 50
+    },
+    {
+      "name": "url",
+      "kind": "string"
+    },
+    {
+      "name": "description",
+      "kind": "string",
+      "max": 170
+    },
+    {
+      "name": "iconUrl",
+      "kind": "string"
+    },
+    {
+      "name": "accentColor",
+      "kind": "string"
+    },
+    {
+      "name": "categoryId",
+      "kind": "string"
+    },
+    {
+      "name": "reachability",
+      "kind": "enum",
+      "values": [
+        "unknown",
+        "online",
+        "offline"
+      ]
+    },
+    {
+      "name": "latencyMs",
+      "kind": "number"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

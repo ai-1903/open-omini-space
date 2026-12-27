@@ -1,0 +1,40 @@
+{
+  "id": "articleSummary",
+  "version": 2,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "slug",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "excerpt",
+      "kind": "string"
+    },
+    {
+      "name": "publishedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "isPinned",
+      "kind": "boolean"
+    },
+    {
+      "name": "cover",
+      "kind": "json"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

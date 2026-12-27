@@ -1,0 +1,20 @@
+/* Base UI 保留退场节点完成高度动画，关闭时立即阻止面板交互。 */
+.footer-navigation-panel {
+    height: var(--accordion-panel-height);
+    overflow: hidden;
+    opacity: 1;
+    transition-property: height, opacity;
+    transition-duration: var(--duration-slow);
+    transition-timing-function: var(--ease-entrance);
+}
+
+.footer-navigation-panel[data-starting-style],
+.footer-navigation-panel[data-ending-style] {
+    height: 0;
+    opacity: 0;
+}
+
+.footer-navigation-panel[data-ending-style] {
+    pointer-events: none;
+    transition-timing-function: var(--ease-exit);
+}

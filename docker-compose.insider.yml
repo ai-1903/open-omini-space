@@ -1,0 +1,121 @@
+# icerya-space — 内部测试版验收栈
+#
+#   APP_CHANNEL=insider docker compose -f docker-compose.insider.yml up -d --build
+#   → http://localhost:7700
+#
+# 这一份**只能构建出内测版**：构建参数写死在下面的 `args` 里，不跟随宿主的环境变量。
+# 要正式版请用 `docker-compose.prod.yml`。
+#
+# ── 它是给谁用的 ──────────────────────────────────────────────────────────
+#
+# 给**验收**用：内测版与正式版的差别落在用户看得见的地方（十六步的初始化向导、
+# 未激活时的整页拦截），而那些差别只有在浏览器里逐屏走一遍才看得出来。
+#
+# 真实的内部测试者不走这一份 —— 他们装的是更新包（`icerya-package` 打的那个），
+# 由更新服务器分发。本地这一套只是把同一个产物摆在手边。
+#
+# ── 与另外两套的关系 ──────────────────────────────────────────────────────
+#
+# | 栈 | 端口 | 库端口 | 形态 |
+# |---|---|---|---|
+# | 开发 `docker-compose.yml` | 6600 | 5433 | 源码 bind mount + dev server |
+# | 正式 `docker-compose.prod.yml` | 5500 | 5434 | standalone 产物 |
+# | 本文件 | **7700** | **5435** | standalone 产物，构建通道为 insider |
+#
+# 三套各自独立的网络、卷与数据库，可以同时跑着。端口不复用是刻意的：共用意味着
+# 只能开一套，而「手边留一个正式版对照」正是这套东西的用法。
+#
+# ⚠️ 构建通道只在**构建时**起作用。镜像跑起来之后改环境变量没有用 —— 取值在
+#    `next build` 那一步就写进产物了。要换通道只能重建镜像。
+#
+# ── 首次起来之后还要做两件事 ──────────────────────────────────────────────
+#
+# 一、迁移，再写一次出厂设置。**两件都要做。**
+#
+#    正式形态的镜像里不跑迁移（迁移是管理员的动作，见 `docs/build.md`），而内置媒体
+#    分类只由种子写出来。少跑种子的话，站点看着能开，可是任何一次上传都会报
+#    「媒体分类不存在」—— 2026-09-20 就是这样撞上的。
+#
+#      export DATABASE_URL=postgresql://icerya:icerya_dev_password@localhost:5435/icerya_space
+#      pnpm db:migrate
+#      pnpm db:seed
+#
+# 二、什么都不要再做。**初始化向导要留给你自己走** —— 本栈存在的意义就是十六步向导
+#    本身，预先建好管理员、跳过向导，就把要验的东西验掉了。
+
+name: icerya-space-insider
+
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: icerya-space-db-insider
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-icerya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icerya_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-icerya_space}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      # 只给宿主上的 `pnpm db:migrate` 用，理由与正式栈同一份说明。
+      - "${INSIDER_DB_PORT:-5435}:5432"
+    volumes:
+      # Postgres 18+ 期望挂到上一级，原因见 docker-compose.prod.yml 同一处。
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-icerya} -d ${POSTGRES_DB:-icerya_space}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - icerya-space
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      #
+      # 构建通道写死成 insider，**不读宿主环境变量**。
+      #
+      # 这一份文件的存在意义就是内测版；跟随环境变量的话，一次忘了设就静默建出
+      # 一个正式版，而它跑起来与内测版一模一样 —— 直到初始化向导少了几步才看出来。
+      args:
+        APP_CHANNEL: insider
+    container_name: icerya-space-app-insider
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-icerya}:${POSTGRES_PASSWORD:-icerya_dev_password}@db:5432/${POSTGRES_DB:-icerya_space}
+      NEXT_TELEMETRY_DISABLED: "1"
+      # 其余几项（TZ / SYSTEM_KEY，以及为什么这里不写 PORT）与正式栈逐字相同，
+      # 见 docker-compose.prod.yml 的 app 段。
+      TZ: "${TZ:-Asia/Shanghai}"
+      SYSTEM_KEY: "${SYSTEM_KEY:-}"
+    ports:
+      - "${INSIDER_APP_PORT:-7700}:3000"
+    volumes:
+      # 上传的文件是数据不是镜像的一部分。独立一卷，避免与另外两套互相删对方的图。
+      - uploads:/app/storage/uploads
+      # A/B 两个槽加一个 current 指针，见正式栈同一处的说明。
+      - releases:/app-releases
+    networks:
+      - icerya-space
+
+volumes:
+  db-data:
+    name: icerya-space-insider-db-data
+  uploads:
+    name: icerya-space-insider-uploads
+  releases:
+    name: icerya-space-insider-releases
+
+networks:
+  icerya-space:
+    name: icerya-space-insider-net

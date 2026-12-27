@@ -1,0 +1,22 @@
+{
+  "id": "identityFederation",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "label",
+      "kind": "string"
+    },
+    {
+      "name": "issuer",
+      "kind": "string"
+    },
+    {
+      "name": "clientId",
+      "kind": "string"
+    }
+  ]
+}

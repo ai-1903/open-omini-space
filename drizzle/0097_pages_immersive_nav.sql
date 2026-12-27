@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "immersive_nav" boolean DEFAULT false NOT NULL;

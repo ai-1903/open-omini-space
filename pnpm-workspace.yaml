@@ -1,0 +1,11 @@
+allowBuilds:
+  # 安装脚本只检查不兼容的旧包并打印提示，运行期不需要执行。
+  '@tsparticles/engine': false
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+# 非交互环境（CI、自动化代理）下允许 pnpm 重建 node_modules，
+# 避免「Aborted removal of modules directory due to no TTY」中止安装。
+confirmModulesPurge: false
+patchedDependencies:
+  '@haklex/rich-headless@0.39.7': patches/@haklex__rich-headless@0.39.7.patch

@@ -1,0 +1,55 @@
+{
+  "id": "pageSummary",
+  "version": 4,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "slug",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "subtitle",
+      "kind": "string",
+      "max": 300
+    },
+    {
+      "name": "showTitle",
+      "kind": "boolean"
+    },
+    {
+      "name": "showSubtitle",
+      "kind": "boolean"
+    },
+    {
+      "name": "excerpt",
+      "kind": "string",
+      "max": 500
+    },
+    {
+      "name": "template",
+      "kind": "string",
+      "max": 100
+    },
+    {
+      "name": "sortOrder",
+      "kind": "number"
+    },
+    {
+      "name": "publishedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

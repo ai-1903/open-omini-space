@@ -1,0 +1,12 @@
+schema: icerya.page-template/v1
+id: system.default
+label: 默认
+owner: system
+version: 1
+description: 页头、正文与页脚，版心与站点其他页面一致。
+body: TOP
+chrome:
+  siteChrome: true
+  width: content
+  toc: false
+blocks: []

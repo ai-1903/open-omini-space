@@ -1,0 +1,56 @@
+{
+  "id": "musicTrack",
+  "version": 2,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "artist",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "album",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "audioUrl",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "cover",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "lyrics",
+      "kind": "string",
+      "max": 100000
+    },
+    {
+      "name": "durationSeconds",
+      "kind": "number"
+    },
+    {
+      "name": "sortOrder",
+      "kind": "number"
+    },
+    {
+      "name": "enabled",
+      "kind": "boolean"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

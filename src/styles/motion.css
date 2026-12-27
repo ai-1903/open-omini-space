@@ -1,0 +1,677 @@
+/*
+ * 动效层：全站缓动、时长与入场/退场动画的唯一出处。
+ *
+ * 为什么要有这一层。动效此前是散落的：同一件事（打开一个覆盖层）在两个灯箱里各写
+ * 各的曲线，同一个「小控件切换状态」的时长在 100 / 150 / 200ms 之间飘，而全站没有
+ * 任何一处能回答「我们的动效一共几种」。散落本身不是罪，它的代价是改不动：想把全站
+ * 手感调快一点，得先去数它散在哪。
+ *
+ * 这一层只做三件事。
+ *   一、时长阶梯：五个档，等比的，名字说得出用途。
+ *   二、缓动曲线：三条常规加三条弹簧，弹簧由 scripts/gen-motion-tokens.mjs 烘焙。
+ *   三、入场/退场预设：一个类名就是一个完整的动画，时长与曲线都在里面。
+ *
+ * --------------------------------------------------------------------------
+ * 这一层与 motion 的分工
+ * --------------------------------------------------------------------------
+ * 口径（管理员 2026-09-14）：项目不预设实现手段 —— JS、CSS、装包都可以，要的是实际
+ * 效果。所以「本站不引动画库」那条**自加的**限制已经解除，`motion` 已装。
+ *
+ * 但分工仍要划清楚，否则两套东西会互相打架：
+ *
+ *   CSS（这一层）—— 时长与缓动 token、弹层的尺寸自适应换算、简单的进出场预设。
+ *                   它们是声明式的、零运行时的，绝大多数动效都该落在这里。
+ *
+ *   motion       —— 只用在 CSS 结构上做不到的三件事：布局联动（插入一项让其他项下移
+ *                   要的 FLIP）、退场编排（节点得先留着才能把退场播完）、进入视口才
+ *                   触发。判据是 docs/design-spec.md 第六节那三条。
+ *
+ * 判据是「这件事 CSS 做不做得到」，不是「哪个更时髦」。能在这一层写清的，不要写成一个
+ * hook —— 声明式的东西看得见、改得动，而运行时的东西只在你跑起来之后才存在。
+ *
+ * --------------------------------------------------------------------------
+ * 两个命名空间事实，决定了下面为什么分两处写
+ * --------------------------------------------------------------------------
+ *   - --ease-* 是 Tailwind v4 的命名空间，放进 @theme 才会生成 ease-* 工具类。
+ *   - --duration-* 不是命名空间（duration-* 工具类只认裸数字，如 duration-300），
+ *     放 @theme 里一个工具类也生成不出来，所以放 :root。要用时写
+ *     duration-(--duration-slow)，或者直接用下面的 animate-* 预设。
+ */
+
+/* -------------------------------------------------------------------------- */
+/* 一、时长阶梯                                                                */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 五档。这五个值不是挑出来的，是从全站现有的取值里归纳出来的。
+ *
+ * 收敛之前，代码里的时长取值为 100 / 120 / 150 / 160 / 180 / 200 / 300 / 420 / 500 / 900。
+ * 其中 100 / 150 / 200 / 300 / 500 是反复出现的主干，另外几个是零散的孤例。所以阶梯
+ * 直接取主干那五个，孤例就近归入相邻档。
+ *
+ * 这样做是为了让 token 化本身不改变观感。如果另挑一套「更整齐」的等比数列（比如
+ * 100/160/240/360/520），那么这次改动就会顺手把全站每一处都改慢约 20% —— 而那恰好是
+ * 这一步不该做的事。收敛与调节奏是两件事，混在一条提交里就再也分不出哪个改动造成了
+ * 哪个后果。取主干五个值，这条改动就有一个很硬的验收判据：画面应当没有任何变化。
+ *
+ * 用途按「变化的东西有多大」分，不按「觉得该多快」分。
+ *   instant   手指还没离开控件时的反馈（按下、悬停）
+ *   fast      小控件的状态切换（开关、下拉、提示气泡）。裸写的 transition-* 也走这一档
+ *   base      默认档。拿不准就用它
+ *   slow      有面积的变化（面板滑入、对话框、卡片入场）
+ *   slower    大幅度或页面级（灯箱展开）
+ */
+:root {
+    --duration-instant: 100ms;
+    --duration-fast: 150ms;
+    --duration-base: 200ms;
+    --duration-slow: 300ms;
+    --duration-slower: 500ms;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 二、缓动曲线                                                                */
+/* -------------------------------------------------------------------------- */
+
+@theme {
+    /*
+     * 常规曲线。三条就够，分别对应「状态切换」「出现」「消失」。
+     *
+     * 出现与消失必须不同：出现要减速（先快后慢，让人看清它到了），消失要加速
+     * （先慢后快，别挡着下一件事）。用同一条曲线做这两件事是常见的手感问题。
+     */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+    /*
+     * 弹簧曲线。以下三条由 scripts/gen-motion-tokens.mjs 生成，不要手改。
+     *
+     * 改弹簧手感请改那个脚本里的 SPRINGS 再重跑，不要在这里调百分比：这一串数字是
+     * 解阻尼谐振子采样出来的，手调某几个点会让曲线不再是任何一条弹簧，而且没人看得出。
+     */
+
+    /* 通用入场：克制的一点回弹（stiffness:400 damping:35，自然收尾 436ms，18 个停靠点） */
+    --ease-spring: linear(
+        0,
+        0.0079 1.5%,
+        0.034 3.3%,
+        0.0803 5.3%,
+        0.1542 7.8%,
+        0.3513 13.5%,
+        0.5012 18%,
+        0.6113 21.8%,
+        0.6992 25.3%,
+        0.7722 28.7%,
+        0.8351 32.5%,
+        0.8866 36.5%,
+        0.9289 41%,
+        0.9617 46.3%,
+        0.9853 52.8%,
+        0.9995 61.8%,
+        1.0031 79.8%,
+        1
+    );
+
+    /* 即时反馈：回弹更小、收得更快（stiffness:520 damping:42，自然收尾 289ms，16 个停靠点） */
+    --ease-spring-snappy: linear(
+        0,
+        0.008 2%,
+        0.0331 4.3%,
+        0.0804 7%,
+        0.1636 10.8%,
+        0.4511 22.3%,
+        0.5679 27.5%,
+        0.6589 32.3%,
+        0.7388 37.3%,
+        0.8063 42.5%,
+        0.8611 48%,
+        0.9072 54.3%,
+        0.9438 61.5%,
+        0.9716 70.5%,
+        0.99 82.5%,
+        1
+    );
+
+    /* 强调：有明显弹性，只给少数需要吸引注意的地方（stiffness:300 damping:20，自然收尾 711ms，24 个停靠点） */
+    --ease-spring-bouncy: linear(
+        0,
+        0.0072 1%,
+        0.0275 2%,
+        0.0681 3.3%,
+        0.1223 4.5%,
+        0.2146 6.3%,
+        0.3809 9%,
+        0.5963 12.5%,
+        0.7223 14.8%,
+        0.8207 16.8%,
+        0.9041 18.8%,
+        0.9719 20.8%,
+        1.0244 22.8%,
+        1.0627 24.8%,
+        1.0905 27%,
+        1.1057 29.5%,
+        1.1072 32.5%,
+        1.0911 36.5%,
+        1.0207 47.8%,
+        0.998 53.8%,
+        0.9885 60.8%,
+        0.9967 77.3%,
+        1.0011 98.8%,
+        1
+    );
+}
+
+/*
+ * 弹簧曲线的自然收尾时长。与上面的曲线同源生成。
+ *
+ * 两者必须一起改：配错时长不会报错，只是看起来有点怪（短了回弹被切掉、长了尾段白等）。
+ */
+:root {
+    --duration-spring: 436ms;
+    --duration-spring-snappy: 289ms;
+    --duration-spring-bouncy: 711ms;
+}
+
+/*
+ * 让裸写的 transition-colors / transition-transform 也走我们的时长与曲线。
+ *
+ * 这是这一层里影响面最大的一条：Tailwind 的 transition-* 工具类会回退读这两个主题
+ * 键，所以改这两行，全站所有没显式写时长与曲线的过渡会一起变。反过来说，它也意味着
+ * 这是一条要先想清楚再动的线，它有全站影响面。
+ *
+ * 取 fast（150ms）而不是 base，有一个刚好的巧合：150ms 正是 Tailwind 自己的默认值。
+ * 所以这一行只换曲线，时长一个毫秒都不动 —— 这一步要做的只是把曲线收敛掉，不该顺手
+ * 把全站的节奏改慢。
+ */
+@theme {
+    --default-transition-duration: var(--duration-fast);
+    --default-transition-timing-function: var(--ease-standard);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 三、入场与退场预设                                                          */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 一个类名等于一个完整的动画。调用方不需要知道时长或曲线：
+ *
+ *     <div className="animate-rise-in">…</div>
+ *
+ * 为什么预设要带上时长与曲线，而不是只给关键帧：只给关键帧的话，「这次用多久」又回到
+ * 了每个调用点各写各的，那就还是散的。预设带全，调用方最多只改一个 animationDelay。
+ *
+ * both 是故意的：入场动画常常带延迟（错开入场），both 让元素在延迟期间就停在起始
+ * 状态，而不是先亮着再突然跳回起点。
+ *
+ * 退场普遍比入场快一档：离场的东西不需要被看清，它只需要不突兀。
+ */
+@theme {
+    --animate-fade-in: motion-fade-in var(--duration-base) var(--ease-standard)
+        both;
+    --animate-fade-out: motion-fade-out var(--duration-instant) var(--ease-exit)
+        both;
+
+    --animate-rise-in: motion-rise-in var(--duration-slow) var(--ease-entrance)
+        both;
+    --animate-sink-out: motion-sink-out var(--duration-fast) var(--ease-exit)
+        both;
+
+    --animate-scale-in: motion-scale-in var(--duration-fast) var(--ease-entrance)
+        both;
+    --animate-scale-out: motion-scale-out var(--duration-instant) var(--ease-exit)
+        both;
+
+    --animate-slide-in-right: motion-slide-in-right var(--duration-slow)
+        var(--ease-entrance) both;
+    --animate-slide-out-right: motion-slide-out-right var(--duration-base)
+        var(--ease-exit) both;
+
+    --animate-slide-in-bottom: motion-slide-in-bottom var(--duration-slow)
+        var(--ease-entrance) both;
+    --animate-slide-out-bottom: motion-slide-out-bottom var(--duration-base)
+        var(--ease-exit) both;
+
+    /*
+     * 带弹性的入场。给一次会话里只出现一两次的东西用（空状态、成功提示）。
+     * 常用会让整站显得轻浮。弹性本身不廉价，滥用才是。
+     */
+    --animate-spring-in: motion-rise-in var(--duration-spring) var(--ease-spring)
+        both;
+
+    @keyframes motion-fade-in {
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
+    }
+
+    @keyframes motion-fade-out {
+        from {
+            opacity: 1;
+        }
+        to {
+            opacity: 0;
+        }
+    }
+
+    /*
+     * 只动 transform 与 opacity。
+     *
+     * 不碰 height / top / margin：那些每一帧都要重新排版（reflow），而这两个属性只走
+     * 合成（composite）。站里已经有几处在动宽度与内边距（后台侧栏、文章编辑器的右
+     * 内边距），它们是拖慢整页的常客，新的东西不要再加。
+     */
+    @keyframes motion-rise-in {
+        from {
+            opacity: 0;
+            transform: translateY(0.5rem);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    /* 退场比入场轻：位移只有入场的一半，方向相反。 */
+    @keyframes motion-sink-out {
+        from {
+            opacity: 1;
+            transform: none;
+        }
+        to {
+            opacity: 0;
+            transform: translateY(0.25rem);
+        }
+    }
+
+    /* 0.96 而不是 0.9：超过 5% 的缩放看起来像炸开，不像浮起。 */
+    @keyframes motion-scale-in {
+        from {
+            opacity: 0;
+            transform: scale(0.96);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    @keyframes motion-scale-out {
+        from {
+            opacity: 1;
+            transform: none;
+        }
+        to {
+            opacity: 0;
+            transform: scale(0.96);
+        }
+    }
+
+    /* 整块滑入的抽屉与面板用 100%，不是几个像素：它要看起来是从边外推进来的。 */
+    @keyframes motion-slide-in-right {
+        from {
+            transform: translateX(100%);
+        }
+        to {
+            transform: none;
+        }
+    }
+
+    @keyframes motion-slide-out-right {
+        from {
+            transform: none;
+        }
+        to {
+            transform: translateX(100%);
+        }
+    }
+
+    @keyframes motion-slide-in-bottom {
+        from {
+            transform: translateY(100%);
+        }
+        to {
+            transform: none;
+        }
+    }
+
+    @keyframes motion-slide-out-bottom {
+        from {
+            transform: none;
+        }
+        to {
+            transform: translateY(100%);
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 三之二、内容区的依次入场                                                     */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 详情页开头那几段的入场：元信息 → 标题 → 正文，依次落定。
+ *
+ * 从下方 10px、缩到 0.96 的位置淡入，落定时带一点极轻的回弹。关键是**慢与错开** —— 三段同时进入
+ * 读起来像「页面刷新了一下」，依次进入才读成「这一段被放到这里」。
+ *
+ * ── 为什么不用 @theme 里的 --animate-* 预设 ─────────────────────────────
+ * 那些预设是「一个元素一个动画」。这里是**一组子元素按序错开**，需要一个后代选择器
+ * 才能表达。写成普通的 @keyframes 加规则，比给每个子元素各挂一个类更好读，
+ * 也不会把错开的节奏散进 JSX（那正是这一层想消灭的东西）。
+ *
+ * ⚠️ 错开量走 `--duration-instant`，不写死毫秒。减弱动效那一节会把它压到 1ms，
+ * 于是错开也一起消失；写死的话，关了动效的人反而要多等一段「什么都没发生」的时间。
+ *
+ * 只作用于 `.calm-entry` 的**前三个**子元素。页脚不参与 —— 它在首屏之外，
+ * 给它入场动画等于让人往下滚的时候看到一个正在动的元素。
+ *
+ * 退化行为是安全的：动画没跑成（浏览器不支持、被扩展拦掉）时元素就是最终状态，
+ * 内容照常可见 —— 因为 `from` 只在关键帧里，不写进元素本身的样式。
+ */
+@keyframes calm-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.calm-entry > :nth-child(-n + 3) {
+    animation: calm-in var(--duration-spring) var(--ease-spring) both;
+}
+
+.calm-entry > :nth-child(2) {
+    animation-delay: calc(var(--duration-instant) * 0.6);
+}
+
+.calm-entry > :nth-child(3) {
+    animation-delay: calc(var(--duration-instant) * 1.2);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 四、锚定弹层的尺寸自适应时长                                                 */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 这一节只管**从锚点长出来**的那几个：提示气泡、下拉、Select、工具提示。它们从按钮
+ * 旁边的某个位置长出来，所以时长要跟着自己的尺寸走 —— 理由与公式写在
+ * src/lib/motion.ts 的 surfaceDurationMs 上面。
+ *
+ * **居中模态不走这一套**，见下一节。两者的分界不是「大与小」，而是「有没有一个锚点、
+ * 视线要不要跟着边缘走」。
+ *
+ * 两个变量由 useSurfaceMotion 在弹层打开时按它的尺寸写上去，写在**元素自己**的 style
+ * 上（不是 :root）—— 每个弹层各算各的：
+ *
+ *   --surface-duration        入场
+ *   --surface-duration-exit   退场
+ *
+ * 用的时候：`duration-(--surface-duration)`。注意它必须配 `data-open:` / `data-closed:`
+ * 一起用才会有进出两种时长，否则一个 duration 同时管进出。
+ *
+ * 这里这一份是**兜底**：量不到尺寸时（服务端、JS 还没跑到、元素尺寸为 0）接管。
+ * 取阶梯中段，所以最坏情况是「退回统一的时长」，不会没动画。
+ *
+ * ⚠️ 走的是 `var(--duration-*)`，所以减弱动效那一节把时长压到 1ms 时这里跟着走。
+ */
+:root {
+    --surface-duration: var(--duration-slow);
+    --surface-duration-exit: var(--duration-base);
+}
+
+/*
+ * 覆盖层的动效统一入口。九个弹层都挂这一个类，配合 useSurfaceMotion 的 ref。
+ *
+ * ── 为什么是一个类，而不是在每个弹层上写一长串工具类 ──────────────────────
+ * 九个弹层分属两套动画机制，而它们**读的不是同一个属性**：
+ *
+ *   tw-animate-css 的 animate-in / animate-out（Base UI 那五个弹层）
+ *       从 `--tw-duration` 与 `--tw-ease` 取值 —— 见它的定义：
+ *       `--animate-in: enter var(--tw-animation-duration, var(--tw-duration, .15s)) var(--tw-ease, ease) …`
+ *       所以喂对这两个变量就等于改了它的时长与曲线，不需要动动画本身。
+ *
+ *   @starting-style 那一套（两个对话框，走 transition-*）
+ *       读的是 `transition-duration` 与 `transition-timing-function`。
+ *
+ * 两边一起写在这里，一个类就够 —— 这正是「统一」该有的样子：不是把九个弹层改成同一种
+ * 实现，而是让两种实现**读同一份值**。改手感只改 lib/motion.ts 里的公式。
+ *
+ * ── 属性选择器为什么带 :not([...="false"]) ──────────────────────────────
+ * Base UI 的状态属性可能是「有值」而不是「无值」，tw-animate-css 自己的变体也是这么判的
+ * （`:where([data-open]:not([data-open="false"]))`）。照它写，免得两边判据不一致。
+ */
+.surface-motion {
+    --tw-duration: var(--surface-duration);
+    --tw-ease: var(--ease-entrance);
+    transition-duration: var(--surface-duration);
+    transition-timing-function: var(--ease-entrance);
+}
+
+/*
+ * ⚠️ 这里**只认「正在退出」的状态**：`data-closed` 与 `data-ending-style`。
+ *
+ * 不能把 `data-open` 也列进来 —— 那正是这一版写错的地方。`data-open` 在弹层**打开着**
+ * 的整段时间里都在，而入场动画正是在那段时间里跑的；把它算作退出，等于给入场套上了
+ * 退场的时长与曲线（更快、而且是加速离开的那条）。症状是「打开的动作看着别扭」，
+ * 而两边看起来都「有时长、有曲线」，很难往这里想。
+ */
+.surface-motion[data-closed]:not([data-closed="false"]),
+.surface-motion[data-ending-style] {
+    /*
+     * 退场比入场快 —— 离场不需要被看清。用的是同一份换算，只是下限降了一档。
+     * 这里必须对「正在退出」这个状态单独赋值，因为同一个元素上进出两个状态是互斥的，
+     * 而 tw-animate-css 的 animate-in 与 animate-out 共用同一个 `--tw-duration`。
+     */
+    --tw-duration: var(--surface-duration-exit);
+    --tw-ease: var(--ease-exit);
+    transition-duration: var(--surface-duration-exit);
+    transition-timing-function: var(--ease-exit);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 五、居中模态：固定时长，从大到小                                             */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 为什么居中模态**不**走上面那套尺寸换算。
+ *
+ * 换算的前提是「眼睛要跟着边缘走」—— 那对从锚点长出来的小面板成立：面板越小，视线
+ * 要走的行程越短，时长就该越短。但居中模态不从任何地方长出来，它是「到达」：视线本来
+ * 就落在屏幕中央，边缘的行程与它无关。按换算，整屏选图弹层会拿到 500ms，而实测读起来
+ * 是「慢」，不是「稳」。
+ *
+ * 所以模态改用固定时长，形状也一并换成**从大到小**：起点比终态大 5%，再收回终态 ——
+ * 与 iOS 的模态一致。先大后小给出的是「浮起来」，而从小往大长（0.95 起）读起来是
+ * 「弹出来」，那是另一种东西。
+ *
+ * ── 进出同速，方向相反 ──────────────────────────────────────────────────
+ * 这里刻意**没有**像 §三 那样让退场快一档。模态是一次完整的到达与离开，两段用不同
+ * 速度会让它看起来像被中途打断。§三 那条针对的是页面内的即时反馈，不是模态。
+ *
+ * 两个数写在这里，CSS 与 JS 两边共用：CSS 驱动的两个弹窗读下面的类，motion 驱动的
+ * 整屏选图弹层经 lib/motion.ts 的 motionNumber / motionDurationMs 读同一份值，
+ * 所以不必在两处各写一个 1.05。
+ */
+:root {
+    --modal-duration: var(--duration-slow);
+    --modal-scale: 1.05;
+}
+
+/*
+ * 居中模态的动效入口。三个弹层挂这一个类：标准弹窗（feedback/modal）、认证框
+ * （auth/auth-dialog）、整屏选图弹层（media/media-gallery-modal）。
+ *
+ * 与 `.surface-motion` 一样，一个类同时喂两套机制 —— tw-animate-css 读
+ * `--tw-duration` / `--tw-ease`，@starting-style 那一套读 `transition-duration` /
+ * `transition-timing-function`。区别只在于这里的两边都是固定值，没有状态分支：
+ * 既然进出同速同曲线，就不需要 `.surface-motion` 那条 `[data-closed]` 规则。
+ *
+ * `--tw-enter-scale` / `--tw-exit-scale` 是 tw-animate-css 的变量：它的 enter / exit
+ * 关键帧写的是 `scale3d(var(--tw-enter-scale, 1), …)`，所以改这两个值就等于改了缩放
+ * 的起止量，不必去凑它有没有 `zoom-in-105` 这个工具类。
+ */
+.modal-motion {
+    --tw-duration: var(--modal-duration);
+    --tw-ease: var(--ease-standard);
+    --tw-enter-scale: var(--modal-scale);
+    --tw-exit-scale: var(--modal-scale);
+
+    transition-duration: var(--modal-duration);
+    transition-timing-function: var(--ease-standard);
+}
+
+/*
+ * 起止状态只在这里写一次，三个弹层共用 —— 各组件上原先分散写的
+ * `data-[starting-style]:scale-95` 之类已经删掉。
+ *
+ * 形状（缩放多少）由 `--modal-scale` 给，所以调手感只需要改上面那一个数。
+ */
+.modal-motion[data-starting-style]:not([data-starting-style="false"]),
+.modal-motion[data-ending-style] {
+    opacity: 0;
+    scale: var(--modal-scale);
+}
+
+/*
+ * 遮罩跟着模态走。
+ *
+ * 它**不**单独换形状：整块同时变暗，没有边缘可跟，缩放它没有意义。但时长与曲线必须
+ * 与模态一致 —— 遮罩比模态先消失、或者后出现，都会露馅。所以这里没有任何自己的取值，
+ * 只是把同一份 token 分给遮罩读的那两个属性。
+ *
+ * 四个遮罩（标准弹窗 / 认证框 / 整屏选图弹层 / alert-dialog）都挂这一个类。
+ * alert-dialog 全站无人使用，但它是 shadcn 带进来的原语，一并留着，免得哪天有人启用
+ * 时发现它和别的模态手感不一样。
+ */
+.surface-scrim {
+    --tw-duration: var(--modal-duration);
+    --tw-ease: var(--ease-standard);
+    transition-duration: var(--modal-duration);
+    transition-timing-function: var(--ease-standard);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 六、右侧抽屉：从右缘整块推入                                                 */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 抽屉自己一处，因为它在 §四 与 §五 之间。它像 §四 那几个 —— 确实有一条边缘（屏幕
+ * 右缘），东西是从画面外**推进来**的；但它也像 §五 —— 不从某个锚点长出来，宽度由自己
+ * 的三档定死，里面装的是一块要逗留的界面。两条都不贴，于是单独写。
+ *
+ * ── 为什么是固定时长，不走 §四 的尺寸换算 ────────────────────────────────
+ * §四 那套的前提是「面板越小，视线要走的行程越短」。抽屉的行程是**它自己的宽度**，
+ * 而宽度只有三档、与内容无关 —— 套进去会得到「同一块界面，只是宽了一档，所以要多等
+ * 一百毫秒」这种说不通的差别。而且那个公式吃的是对角线，对一条横向行程是错配。
+ *
+ * ── 取值不是新挑的，是 design-spec §1.1 已经公布的那个抽屉形状 ───────────
+ * 规范开头那张预设表里，`animate-slide-in-right` / `animate-slide-out-right` 就是
+ * 「整块滑入的抽屉与面板」，取值 slow + entrance 进、base + exit 出。这一节把它们搬成
+ * **data 状态驱动**的写法：Base UI 的挂载由 `data-starting-style` / `data-ending-style`
+ * 两个属性表达，而 `animate-*` 那些预设要 tw-animate-css 才认。
+ *
+ * 换言之，形状一个字没改，改的是它怎么接到弹层上。
+ */
+
+:root {
+    --drawer-duration-enter: var(--duration-slow);
+    --drawer-duration-exit: var(--duration-base);
+}
+
+/*
+ * 面板。只动 transform —— 面板本身是不透明的一整块，再叠一层淡入会让遮罩从它底下
+ * 透出来，读起来像「半透明的一页」而不是「推进来的一页」。
+ */
+.drawer-motion {
+    transition-property: transform;
+    transition-duration: var(--drawer-duration-enter);
+    transition-timing-function: var(--ease-entrance);
+}
+
+.drawer-motion[data-starting-style]:not([data-starting-style="false"]),
+.drawer-motion[data-ending-style] {
+    transform: translateX(100%);
+}
+
+/*
+ * 退场单独赋值 —— 出现与消失必须用不同曲线（design-spec §1.4 第二条）。
+ * 少了这一条，抽屉关上时走的是入场那条减速曲线，症状是「关得黏、像被拖回去」。
+ *
+ * ⚠️ 判据只认「正在退出」这两个状态，不要把 `data-open` 一起列进来：它在抽屉开着的
+ * **整段时间**里都在，而入场正是在那段时间里跑的 —— 把那段时间算作退场，等于给入场
+ * 套上退场的曲线与时长。`.surface-motion` 那一节踩过同一个坑，见它的注释。
+ */
+.drawer-motion[data-ending-style] {
+    transition-duration: var(--drawer-duration-exit);
+    transition-timing-function: var(--ease-exit);
+}
+
+/*
+ * 遮罩跟着面板走，时长与曲线都要同一步 —— 遮罩比面板先暗下来、或者后亮回去，都会露馅。
+ *
+ * 这里**复用不了** `.surface-scrim`：那个类服务的是居中模态，两个方向都取
+ * `--modal-duration`。抽屉进出不同速，所以它自己一份，但读的是同一对 token。
+ */
+.drawer-scrim {
+    transition-property: opacity;
+    transition-duration: var(--drawer-duration-enter);
+    transition-timing-function: var(--ease-entrance);
+}
+
+.drawer-scrim[data-starting-style]:not([data-starting-style="false"]),
+.drawer-scrim[data-ending-style] {
+    opacity: 0;
+}
+
+.drawer-scrim[data-ending-style] {
+    transition-duration: var(--drawer-duration-exit);
+    transition-timing-function: var(--ease-exit);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 七、减弱动效                                                                */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 一个开关关掉全站动效，而不是在几十个地方各加一次 motion-reduce:。
+ *
+ * 做法是把时长本身压到近零，而不是写 `* { animation: none !important }`。两个理由：
+ *
+ *   一、前者顺着这一层的变量走，任何新写的、消费 --duration-* 的东西自动被覆盖，
+ *       不需要记得加守卫。这正是 token 化在无障碍上的回报。
+ *   二、后者会连 animate-spin（加载指示器）一起停掉，而那是功能，不是装饰。
+ *       一个不转的加载圈等于没有加载提示。
+ *
+ * 覆盖不到的地方要说清楚，一共两类，都要在改的时候自己想着：
+ *
+ *   一、没走 token 的时长。JS 计时的那些现在多数走 motionDurationMs 读 token，
+ *       所以是覆盖到的；但写成字面量的不在此列 —— 例如 OOBE 那两处
+ *       animate-[oobe-done_900ms_...] 与 16s 的问候语轮播。
+ *   二、src/components/reveal.tsx 的滚动动画。它已经自带
+ *       prefers-reduced-motion 分支，是另一套，不需要这里管。
+ */
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --duration-instant: 1ms;
+        --duration-fast: 1ms;
+        --duration-base: 1ms;
+        --duration-slow: 1ms;
+        --duration-slower: 1ms;
+        --duration-spring: 1ms;
+        --duration-spring-snappy: 1ms;
+        --duration-spring-bouncy: 1ms;
+
+        /*
+         * 模态那一路还要把**位移**也去掉。时长压到 1ms 只是让它快到看不见，
+         * 而缩放本身仍是一段运动；对前庭敏感的人，能免则免。
+         */
+        --modal-scale: 1;
+    }
+}

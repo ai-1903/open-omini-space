@@ -1,0 +1,37 @@
+{
+  "id": "essayTopic",
+  "version": 2,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "name",
+      "kind": "string",
+      "max": 100
+    },
+    {
+      "name": "slug",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "description",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "introduce",
+      "kind": "string"
+    },
+    {
+      "name": "icon",
+      "kind": "string"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

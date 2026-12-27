@@ -1,0 +1,28 @@
+# Linker 的页面迁移声明。
+#
+# 旧版本把「友链页」与「友链申请页」挂在两个地址槽位上（`linker.path.index`、
+# `linker.path.apply`），页面本身由代码渲染。新版本改为页面记录 + 模板渲染，
+# 因此这一份声明做两件事：按旧设置里配好的地址建出两个已发布页面，再删掉两条
+# 旧设置行。删设置放在最后一步 —— 前面的步骤失败时重试才有地址可读。
+schema: icerya.rosetta/v1
+id: linker.pages-v1
+owner: linker
+version: 1
+steps:
+  - action: create-page-from-setting
+    setting: linker.path.index
+    defaultPath: /links
+    template: linker.index
+    title: 友情链接
+    # 旧版友链页的副标题取站点描述；设置值里可能是站点变量，运行时展开。
+    subtitleSetting: linker.self.description
+    status: published
+  - action: create-page-from-setting
+    setting: linker.path.apply
+    defaultPath: /links/apply
+    template: linker.apply
+    title: 友链申请
+    subtitle: null
+    status: published
+  - action: delete-settings
+    settings: [linker.path.index, linker.path.apply]

@@ -1,0 +1,109 @@
+/*
+ * 搜索页专属的两条动效。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ *  为什么是一个单独的文件，而不是加进 `src/styles/motion.css`
+ * ══════════════════════════════════════════════════════════════════════════
+ * `src/styles/**` 是清月的地盘（动效层那一整轮），而这**两条只服务于搜索页** ——
+ * 没有一个别的页面会用「搜索框从屏幕中部滑到左上」。放进公共的动效层里，等于往
+ * 一份被全站加载的样式表里加两条只有一处消费的规则。
+ *
+ * 这个文件由 `(search)/layout.tsx` 引入，所以它只在那一个路由组里生效。
+ *
+ * ⚠️ 时长与缓动**取自公共的 token**（`--duration-*` / `--ease-*`），不写死毫秒数。
+ * 那套阶梯是为「同一个动作在全站看起来一样」定的，绕过它的话，这里的动画会在
+ * 清月调完 token 之后与全站脱节 —— 而那种脱节很难被当成一个 bug 找出来。
+ */
+
+/*
+ * 搜索栏：从屏幕中部滑到左上。
+ *
+ * ── 它其实是两段动画拼出来的一个印象 ────────────────────────────────────
+ * 首页与结果页是两个页面，导航时组件会卸载再挂载，所以这里**没有**真正的共享元素
+ * 过渡（那要 View Transitions，而 Next 16.3 的配置里没有这个开关）。
+ *
+ * 但它看起来像：搜索栏在首页时位于屏幕中部，而结果页那一份入场时**从中部的位置
+ * 出发**，滑到左上。两段合起来，视觉上就是同一个框挪了地方。
+ *
+ * ⚠️ 起点用 `vh` 而不是「算出来的绝对位置」—— 那样才知道它在屏幕的哪里、而不用去
+ * 问首页的中点在哪个像素。`26vh` 是估的：它要的是「差不多在中间」，而不是精确重合
+ * （精确重合做不到，因为两页的版心宽度也不同）。
+ */
+@keyframes search-settle {
+  from {
+    transform: translateY(26vh) scale(1.03);
+    opacity: 0.5;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/*
+ * 一条搜索结果：从下方轻微上浮渐显。
+ *
+ * 位移只有 8px。这是一条**列表项**的入场，不是一张卡片飞进来 —— 位移大了，十条一起
+ * 动起来会像整页在晃。
+ */
+@keyframes search-result-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/*
+ * 反方向那一趟：从左上滑回屏幕中部。
+ *
+ * 用它的是**搜索首页**，而它对应的是「在结果页里把关键词清空、又按了一次搜索」那条路
+ * （或者点左上那个站点图标回到首页）。同一个印象反过来播，两页之间的来回就有了连续性。
+ *
+ * ⚠️ 首次直接打开 `/search` 时它也会播一次 —— 那一次严格说来没有「从哪来」。判断
+ * 「是不是从结果页回来的」需要一个客户端状态，而一个个人站点的搜索首页不值得为此
+ * 引入一层状态：播放一次的代价是「第一次看到时它从上面滑下来」，而那并不难看。
+ *
+ * 位移量与 `search-settle` 对称（都是 26vh）—— 不对称的话，来回两趟的速度看起来
+ * 会不一样，尽管两者的时长与缓动完全相同。
+ */
+@keyframes search-unsettle {
+  from {
+    transform: translateY(-26vh) scale(1.03);
+    opacity: 0.5;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.search-settle {
+  animation: search-settle var(--duration-slower) var(--ease-entrance) both;
+}
+
+.search-unsettle {
+  animation: search-unsettle var(--duration-slower) var(--ease-entrance) both;
+}
+
+.search-result-in {
+  animation: search-result-in var(--duration-base) var(--ease-entrance) both;
+}
+
+/*
+ * 减少动态效果时两条都关掉。
+ *
+ * ⚠️ 用 `animation: none` 而不是把时长压到 1ms —— 公共动效层里那个 `1ms` 的写法是给
+ * **过渡**用的（`transition` 需要有一个时长才能立刻完成）。动画这里直接不要，元素就
+ * 停在它的最终状态上，而那正是想要的。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .search-settle,
+  .search-unsettle,
+  .search-result-in {
+    animation: none;
+  }
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "moments" DROP CONSTRAINT "moments_content_not_blank";--> statement-breakpoint
+ALTER TABLE "moments" ADD CONSTRAINT "moments_content_not_blank" CHECK (length(btrim("moments"."content", E' \t\r\n')) > 0);

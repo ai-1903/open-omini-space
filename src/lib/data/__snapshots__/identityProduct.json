@@ -1,0 +1,46 @@
+{
+  "id": "identityProduct",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "slug",
+      "kind": "string"
+    },
+    {
+      "name": "name",
+      "kind": "string"
+    },
+    {
+      "name": "description",
+      "kind": "string"
+    },
+    {
+      "name": "logoUrl",
+      "kind": "string"
+    },
+    {
+      "name": "status",
+      "kind": "enum",
+      "values": [
+        "active",
+        "archived"
+      ]
+    },
+    {
+      "name": "isSystem",
+      "kind": "boolean"
+    },
+    {
+      "name": "clientCount",
+      "kind": "number"
+    },
+    {
+      "name": "createdAt",
+      "kind": "timestamp"
+    }
+  ]
+}

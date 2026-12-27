@@ -1,0 +1,108 @@
+{
+  "id": "galleryPhoto",
+  "version": 4,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "description",
+      "kind": "string"
+    },
+    {
+      "name": "tags",
+      "kind": "json"
+    },
+    {
+      "name": "url",
+      "kind": "string"
+    },
+    {
+      "name": "mediumUrl",
+      "kind": "string"
+    },
+    {
+      "name": "thumbUrl",
+      "kind": "string"
+    },
+    {
+      "name": "thumbhash",
+      "kind": "string"
+    },
+    {
+      "name": "width",
+      "kind": "number"
+    },
+    {
+      "name": "height",
+      "kind": "number"
+    },
+    {
+      "name": "mimeType",
+      "kind": "string"
+    },
+    {
+      "name": "sizeBytes",
+      "kind": "number"
+    },
+    {
+      "name": "takenAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "locationName",
+      "kind": "string",
+      "max": 160
+    },
+    {
+      "name": "cameraMake",
+      "kind": "string"
+    },
+    {
+      "name": "cameraModel",
+      "kind": "string"
+    },
+    {
+      "name": "lensModel",
+      "kind": "string"
+    },
+    {
+      "name": "focalLengthMm",
+      "kind": "number"
+    },
+    {
+      "name": "aperture",
+      "kind": "number"
+    },
+    {
+      "name": "exposureTime",
+      "kind": "string"
+    },
+    {
+      "name": "iso",
+      "kind": "number"
+    },
+    {
+      "name": "createdAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "ageRating",
+      "kind": "enum",
+      "values": [
+        "all",
+        "r13",
+        "r13-guardian",
+        "r16",
+        "r18",
+        "r18g"
+      ]
+    }
+  ]
+}

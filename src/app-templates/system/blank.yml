@@ -1,0 +1,12 @@
+schema: icerya.page-template/v1
+id: system.blank
+label: 空白
+owner: system
+version: 1
+description: 不渲染页头与页脚，适合独立活动页。
+body: TOP
+chrome:
+  siteChrome: false
+  width: content
+  toc: false
+blocks: []

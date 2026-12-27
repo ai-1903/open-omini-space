@@ -1,0 +1,30 @@
+{
+  "id": "moment",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "content",
+      "kind": "string"
+    },
+    {
+      "name": "publishedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "viewCount",
+      "kind": "number"
+    },
+    {
+      "name": "likeCount",
+      "kind": "number"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "membership_tiers" ADD COLUMN "highlight_gradient" text DEFAULT 'top' NOT NULL;--> statement-breakpoint
+ALTER TABLE "membership_tiers" ADD CONSTRAINT "membership_tiers_highlight_gradient_valid" CHECK ("membership_tiers"."highlight_gradient" IN ('top', 'bottom', 'none'));

@@ -1,0 +1,72 @@
+{
+  "id": "comment",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "articleId",
+      "kind": "string"
+    },
+    {
+      "name": "parentId",
+      "kind": "string"
+    },
+    {
+      "name": "rootId",
+      "kind": "string"
+    },
+    {
+      "name": "depth",
+      "kind": "number"
+    },
+    {
+      "name": "status",
+      "kind": "enum",
+      "values": [
+        "pending",
+        "approved",
+        "whisper",
+        "locked"
+      ]
+    },
+    {
+      "name": "userId",
+      "kind": "string"
+    },
+    {
+      "name": "authorName",
+      "kind": "string"
+    },
+    {
+      "name": "authorUrl",
+      "kind": "string"
+    },
+    {
+      "name": "authorAvatarUrl",
+      "kind": "string"
+    },
+    {
+      "name": "authorIsModerator",
+      "kind": "boolean"
+    },
+    {
+      "name": "content",
+      "kind": "string"
+    },
+    {
+      "name": "hidden",
+      "kind": "boolean"
+    },
+    {
+      "name": "images",
+      "kind": "json"
+    },
+    {
+      "name": "createdAt",
+      "kind": "timestamp"
+    }
+  ]
+}

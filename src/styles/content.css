@@ -1,0 +1,954 @@
+/*
+  ══════════════════════════════════════════════════════════════════════════
+   正文节点的样式
+  ══════════════════════════════════════════════════════════════════════════
+
+  ⚠️ 这些**不能写进 Lexical 的 theme**。
+
+  Lexical 的 theme 值只接受字符串 —— 它内部那个 `normalizeClassNames` 会把
+  非字符串静默忽略。所以「同一个主题键，按节点自己的属性给不同类名」这件事，
+  theme 做不到。需要按属性分叉的节点（目前是表格的样式变体）就把属性写到 DOM 上
+  （`data-*`），在这里用选择器接住。
+
+  颜色一律走语义 token（`--border` / `--muted` 那些），不写具体色值 ——
+  `pnpm check:colors` 会拦硬编码的颜色，而更重要的是换主题时它们要跟着变。
+*/
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ⚠️ 选择器为什么写成「两个并列」（`[data-variant] table, table[data-variant]`）
+   ══════════════════════════════════════════════════════════════════════════
+   `data-variant` 是 `createDOM` 直接加在**返回的那个元素**上的。而返回的可能是
+   `<table>` 本身（默认），也可能是官方套在外面的滚动 wrapper（开启滚动表格时）。
+
+   只写 `[data-variant] table` 是错的 —— 那是「**有该属性的祖先里的** table」，
+   而属性恰恰就在 table 自己身上，两者永远不可能同时成立。整套表格样式因此一条
+   都没生效过：没有圆角、没有行列线、行高也没变。这个错误不会报任何警告，只是
+   「写了等于没写」。
+
+   两个并列就把两种情况都接住了：属性在外层就命中后代，在 table 自己身上就直接命中。
+*/
+
+/* ── 表格：经典（默认）──────────────────────────────────────────────────
+   ⚠️ 它**不是满格网格**，这一点先前是错的。
+
+   那段 CSS 给每个 th / td 都画了四边框，于是出来的是一张棋盘格；而它本来的定义
+   （见 `lib/lexical/nodes/content-table.ts` 顶部）是「每行下面一条细线」。
+
+   现在按那个定义画：
+
+     顶线                                    给表格封口
+     表头下面一条**相对粗**的线（2px）        分隔「标题行」与「数据行」
+     每一行下面一条细线（1px）                逐行引导视线
+     底线                                    封口
+     竖线                                    一条都没有
+
+   三条横向的线各司其职，而竖线全部省掉 —— 数据密的时候读者不需要用手指横着划过去
+   找列，那件事由对齐完成。这也是**经典**这个叫法的来源。
+
+   📌 表头那条比其余粗，不是装饰：它是这三种线里唯一分隔**两种性质的内容**的一条
+   （标题行与数据行），另外两条只是给表格封边。
+*/
+[data-variant="modern"] table,
+table[data-variant="modern"] {
+  border-collapse: collapse;
+  border-top: 1px solid var(--table-rule);
+  border-bottom: 1px solid var(--table-rule);
+}
+
+[data-variant="modern"] th,
+[data-variant="modern"] td,
+table[data-variant="modern"] th,
+table[data-variant="modern"] td {
+  /* 一条竖线都不要 —— 满格网格与经典横线的全部差别就在此处。 */
+  border: 0;
+  border-bottom: 1px solid var(--table-rule-faint);
+  /*
+    不换行，宽了就横向滚（外层 `overflow-x-auto` 由遍历器给出）。
+
+    取值来自参考实现（innei-dev/yohaku 的 markdown 表格渲染件），站主 2026-09-19
+    指定的样式来源。好处是一列里全是短值时行列对得很齐，代价是长句子会把表撑宽。
+    经典横线表本来用于对照，短值居多。
+
+    内边距同理：左边不留白、右边留一格。左留白会让整张表相对正文缩进一格，而表的
+    第一列与正文左边缘本应对齐。
+  */
+  white-space: nowrap;
+  padding: 0.375rem 1rem 0.375rem 0;
+}
+
+/*
+  表头格。
+
+  与数据格只差说话的音量，不差结构：字号小一档、字距放开一点、颜色弱下去、
+  底对齐。底色一点都不要 —— 见下面一条规则。
+
+  选择器取 `th`，不取「第一行的所有格」。第一行里可能是 `td`（作者没标表头），
+  此时该行就是数据，按表头样式缩小、变灰、加字距是错的。分界线一事与「本格是不是
+  表头」无关（所以分界线仍用 `tr:first-child > *`），而字号与颜色有关。
+*/
+[data-variant="modern"] th,
+table[data-variant="modern"] th {
+  font-size: 0.82em;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--muted-foreground);
+  text-align: left;
+  vertical-align: bottom;
+  /* 底边比数据行留得少一点：下方压着更重的一条分界线。 */
+  padding-bottom: 0.375rem;
+}
+
+/*
+  ⚠️ 最后一行不画底边。
+
+  画了的话它和表格自己的那条底线贴在一起，中间只隔一个内边距 —— 看上去是一条比
+  别处粗一倍的线，而那是重复而不是强调。
+*/
+[data-variant="modern"] tr:last-child td,
+table[data-variant="modern"] tr:last-child td {
+  border-bottom: 0;
+}
+
+/*
+  ⚠️ 表头用 `tr:first-child` 选，**不是** `thead th`。
+
+  Lexical 渲染出来的表格没有 `<tbody>` / `<thead>` —— 它是
+  `<table><tr><td>…</td></tr><tr>…</tr></table>`，所有行都是 `<table>` 的直接子元素。
+  写 `thead th` 的话那一条**永远匹配不上**，表现为「表头下面那条线不见了」，而表格其余
+  部分一切正常 —— 看起来像是少了一条样式，其实是选择器指错了地方。
+
+  写 `> tr:first-child > *` 而不是 `tr:first-child th`：第一行里既有 `th` 也有可能是
+  `td`（作者没标表头时），而「第一条线」这件事与该格是不是 th 无关。
+*/
+[data-variant="modern"] > tr:first-child > *,
+[data-variant="modern"] tbody > tr:first-child > *,
+table[data-variant="modern"] > tr:first-child > *,
+table[data-variant="modern"] tbody > tr:first-child > * {
+  /* 比逐行那条重一档 —— 它分隔的是两种性质的内容，见上面那段的说明。 */
+  border-bottom: 1px solid var(--table-rule);
+  /*
+    不铺底色（站主 2026-09-19 明确）。
+
+    横线本身已经把标题行说清楚了，而且比逐行一条更重。再压一层底色是用两种手段说
+    同一句话，而底色说得太大声：整张表里第一行突然凹下去一块，视线先落在色块上，
+    而不是列名。
+
+    与三线表一侧同一个道理，三线表写的就是 `background: transparent`。
+  */
+  background: transparent;
+}
+
+/* ── 表格：学术三线表 ────────────────────────────────────────────────────
+   只有三条线：顶线、表头下的一条、底线。中间全空。
+
+   这是学术出版物的惯例，为的是让数字自己站住 —— 网格线是**辅助**，不是内容；
+   每一格都画线，读者的眼睛会先看到格子，而不是格子里那些数字。
+*/
+[data-variant="academic"] table,
+table[data-variant="academic"] {
+  border-collapse: collapse;
+  /* 顶线与底线比表头那条稍细一点：三条线里表头那条最重，因为它要分隔
+     两种性质的内容（标题行与数据行），另外两条只是给表格封边。 */
+  /*
+    ⚠️ 这三条线原先用的是 `--foreground`，也就是接近纯黑。
+
+    三线表**只有三条线**，所以每一条都很显眼 —— 用纯黑的话整张表的调子会压过正文，
+    读者先看到那三道黑杠，再看里面的数字。而三线表的本意正好相反：让数字自己站住，
+    线只是辅助。
+  */
+  border-top: 1px solid var(--table-rule);
+  border-bottom: 1px solid var(--table-rule);
+}
+
+/* 与经典表格同一条：Lexical 不产出 thead，用第一行选。 */
+[data-variant="academic"] > tr:first-child > *,
+[data-variant="academic"] tbody > tr:first-child > *,
+table[data-variant="academic"] > tr:first-child > *,
+table[data-variant="academic"] tbody > tr:first-child > * {
+  /* 三线表里这一条最重 —— 它是三条线里唯一分隔两种内容的。 */
+  border-bottom: 1px solid var(--table-rule);
+  /* 三线表不铺底色：底色会把「表头是另一种东西」这件事说得太大声。 */
+  background: transparent;
+  font-weight: 600;
+}
+
+[data-variant="academic"] tbody td,
+[data-variant="academic"] tbody th,
+table[data-variant="academic"] tbody td,
+table[data-variant="academic"] tbody th {
+  border: 0;
+}
+
+/*
+  ⚠️ 单元格里的段落必须把外边距与行高压下去。
+
+  正文段落的样式是 `my-4 leading-7`（上下 16px + 行高 1.75），它们对一篇连续
+  的文字是对的，但**在表格里会把每一行撑得很高** —— 单元格本身的内边距已经压到
+  6px 了，却看不出任何变化，因为真正占高度的是里面那个段落。这正是「行高下不去」
+  的原因。
+
+  这是「同一套排版用在两种场合」的典型症状：调了单元格的 padding 却不见效，
+  因为撑开它的是另一层。
+*/
+table[data-variant] p,
+[data-variant] table p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* 单元格里的列表同理：列表自带上下外边距。 */
+table[data-variant] ul,
+table[data-variant] ol,
+[data-variant] table ul,
+[data-variant] table ol {
+  margin: 0;
+}
+
+/*
+  两种变体都要的一点：表格在窄屏上横向滚动而不是把布局撑破。
+  官方在开启滚动条时会给外面套一层 wrapper，这里的 `max-width` 是给没开的那条路兜底。
+*/
+[data-variant] table,
+table[data-variant] {
+  max-width: 100%;
+
+  /*
+    表格用线的两个深浅。
+
+    ⚠️ 它们不是 `--border`，也不是 `--foreground`。
+
+    `--border`（`oklch(0.922 0 0)`）在表格里几乎看不见 —— 那是给卡片、分隔条那类
+    **大块边界**用的，它要的是「有而不响」。而表格线是**逐行引导视线**的东西：读者
+    靠它对齐上下两行的数字，看不见就等于没有。
+
+    `--foreground`（`oklch(0.145 0 0)`）在另一头，接近纯黑。整张表被那种线切开之后
+    会显得很硬，像打印稿而不是网页。
+
+    所以从 `--foreground` 调出两档透明度，落在这两者中间：
+
+      --table-rule       表头下面那条，以及表格的上下封口
+      --table-rule-faint 逐行那条，**比上面那条淡一半**
+
+    📌 「表头比逐行重」这一条是刻意的：它分隔的是两种性质的内容（标题行与数据行），
+    而逐行线只是引导视线。两档一样重的话，一眼看不出表头到哪儿结束。
+
+    用 `color-mix` 而不是写死色值：亮色与暗色两套主题各自动跟着 `--foreground` 走，
+    不需要在这里再分一次主题。
+  */
+  --table-rule: color-mix(in oklab, var(--foreground) 30%, transparent);
+  --table-rule-faint: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+/* ── 编辑器里的表格：一律带外框与圆角 ────────────────────────────────────
+   ⚠️ 这一条**只对编辑器生效**，靠的是 `[data-content-editor]` —— 那是**我们自己**
+   挂在编辑器外层上的标记。
+
+   先前这里用的是 `[data-lexical-editor]`，因为 Lexical 会给可编辑区的根元素自动加
+   那个属性，看着正好合用。但前台一旦也改成渲染 Lexical，它的根元素**同样**会带上
+   那个属性 —— 于是这些「只在编辑器里」的规则会在前台一起生效，学术三线表在前台也
+   会被套上编辑器的外框，与它的本意正好相反。
+
+   判据必须落在「这是编辑器还是前台」这件事上，而 Lexical 那个属性说的是「这是一块
+   Lexical 内容」—— 两件事不同。所以换成自己的标记。
+
+   「学术三线表」在前台是不画外框的 —— 那是它的本意。但在**编辑器里**，作者需要
+   一眼看出这块东西的边界在哪、它占多大：没有外框时，三线表与普通段落几乎分不
+   出来，点进去才发现是张表。
+
+   换句话说：前台呈现「读者看到的」，编辑器呈现「作者在编辑什么」。这两件事对
+   表格的要求正好相反，所以用这个选择器把它们分开。
+
+   圆角走 `--radius-lg`，它会跟着「设置 - 外观 - 高级显示效果」里那个圆角档位变。
+*/
+[data-content-editor] [data-variant] table,
+[data-content-editor] table[data-variant] {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+/*
+  边框要撑得住圆角：`border-collapse: collapse` 下浏览器会**忽略**圆角。
+  `separate` 配 `border-spacing: 0` 是等价的观感，只是允许圆角生效。
+
+  这一条要压过上面那两条变体规则里的 `collapse`，所以写在它们后面。
+*/
+[data-content-editor] [data-variant] table,
+[data-content-editor] table[data-variant] {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/*
+  ⚠️ 编辑器里**连单元格的线也要补上**。
+
+  三线表的单元格本来是 `border: 0`（那正是三线表的样子）。所以只加外框是不够的 ——
+  作者的观感仍然是「一个空框里面什么都没有」，他没法看出一行有几列、哪一格是空的。
+
+  换句话说：编辑器里的表格要的是**结构可读**，不是「三线还是多线」。那是两件不同
+  的事，前者是编辑的需要，后者是呈现的选择。
+*/
+[data-content-editor] [data-variant="academic"] th,
+[data-content-editor] [data-variant="academic"] td,
+[data-content-editor] table[data-variant="academic"] th,
+[data-content-editor] table[data-variant="academic"] td {
+  border: 1px solid var(--border);
+}
+
+/*
+  表头仍然要能一眼认出来 —— 铺一层淡底，比加粗线更克制。
+
+  ⚠️ 与上面那两条同一条：用第一行选，不用 `thead th` —— Lexical 产出的表格里
+  没有 `thead`，那条选择器在这里同样一句都匹配不上。
+*/
+[data-content-editor] [data-variant="academic"] > tr:first-child > *,
+[data-content-editor] [data-variant="academic"] tbody > tr:first-child > *,
+[data-content-editor] table[data-variant="academic"] > tr:first-child > *,
+[data-content-editor] table[data-variant="academic"] tbody > tr:first-child > * {
+  background: var(--muted);
+}
+
+/* ── 被选中时的高亮 ──────────────────────────────────────────────────────
+   ⚠️ `data-block-active` 是**我们自己加的**，不是 Lexical 给的。
+
+   Lexical 对 ElementNode 的「节点选区」（在表格下面连按退格、第一次会选中整张
+   表格那个状态）**不在 DOM 上留任何标记** —— 那是 DecoratorNode 才有的待遇
+   （它们通过 `decorate(isSelected)` 拿到）。所以这个属性由
+   `plugins/block-highlight.tsx` 挂上去：它监听选区，把当前被选中的块标出来。
+
+   用 note（蓝）而不是 primary：`primary` 是品牌色，会跟着站主选的主色变，而
+   「这个块被选中了」是一个**功能状态**，它的颜色不该随品牌色漂移。note 是语义色
+   里表示「提示 / 焦点」的那一个。
+*/
+/* `data-toolbar-open` 是浮窗展开时的标记（由 `node-toolbar.tsx` 加上）——
+   它表示「这个浮窗正在管这一块」，与「这一块被选中」是同一件事的两种来源。 */
+[data-block-active="true"],
+[data-toolbar-open="true"] {
+  outline: 2px solid var(--note);
+  outline-offset: 2px;
+}
+
+/* 表格自己是圆角，轮廓也要跟着圆 —— 否则方角的框套在圆角的表上。 */
+[data-variant][data-block-active="true"],
+[data-variant][data-toolbar-open="true"] {
+  border-radius: var(--radius-lg);
+}
+
+/* ── 两端分散 ────────────────────────────────────────────────────────────
+   像 Word 的「分散对齐」：一行四五个字时，那四五个字均匀铺满一整行，
+   第一个贴左边、最后一个贴右边。
+
+   ⚠️ 两条声明缺一不可：
+
+     · `text-align: justify`      —— 除最后一行外的行两端对齐。它由**块的 format**
+       给（Lexical 的 `setElementFormat` 会写进 DOM），这里不用管。
+     · `text-align-last: justify` —— **最后一行**也两端对齐。就是下面这一条。
+
+   只写 justify 的话，短段落的最后一行仍然左对齐 —— 而中文段落通常只有两三行，
+   「最后一行」正好是最显眼的那一行，看起来就像完全没生效。
+
+   ⚠️ 这个属性是**块的**，不是文字的。写在 span 上没有任何效果 —— 先前那版就是
+   用 `$patchStyleText` 把它写到了文本节点上，所以一直等于没写。
+*/
+[data-align-last="justify"] {
+  text-align-last: justify;
+}
+
+/* ── 剧透（数据删除）─────────────────────────────────────────────────────
+   盖着的时候是一块实心条：**底色与文字同色**，于是字看不出来。
+
+   ══════════════════════════════════════════════════════════════════════════
+   ⚠️ 为什么不是「文字设成透明」
+   ══════════════════════════════════════════════════════════════════════════
+   先前这里是 `color: transparent`，而那要配一条 WebKit 专用的
+   `-webkit-text-fill-color: transparent` —— WebKit 上只写前者的话，字形**仍然会被
+   绘制**，遮罩上会浮着一层字的轮廓。
+
+   于是同一条遮掩效果要靠**两个属性**同时成立，而它们必须一起设、一起撤。2026-09-16
+   就是在揭示态只撤了 `color`、忘了撤 `-webkit-text-fill-color`，结果是「点了之后
+   这一段直接消失」—— 而且两个浏览器都中招（`-webkit-text-fill-color` 不是 WebKit
+   独有，Chrome 也认并且压过 `color`）。
+
+   改成本档做法：**不透明化任何东西**。底色取 `--foreground`，文字也取
+   `--foreground`，两者相等 → 看不见。字是照常画出来的，只是画在了与它同色的底上，
+   所以：
+
+     · 「字形被抹掉」那一类引擎差异根本不存在，不需要任何 `-webkit-` 前缀；
+     · 「设了两个、只撤一个」这种错**不可能发生** —— 只有一个属性要管。
+
+   ⚠️ 为什么不用纯黑。深色主题下正文是浅色，一块纯黑在深底上会变成**一个洞** ——
+   看起来像渲染失败，而不是「这里有一块被盖住的内容」。取正文色则两种主题下都是
+   「一块把字盖住的色块」，那才是这个东西该有的样子。
+
+   ⚠️ 底色只盖住**文字那一小段**，不是整行 —— 它是行内元素。所以行内边距给小一点，
+   让色块紧紧包住被盖住的字。
+*/
+[data-spoiler] {
+  border-radius: var(--radius-sm);
+  padding: 0 2px;
+  /* ⚠️ 这两条必须同值。它们不相等的那一刻，遮掩就失效了。 */
+  background-color: var(--foreground);
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+/* 揭示之后：底色退成一层淡底，文字恢复正常颜色。
+   留一层淡底而不是完全去掉，是为了让它仍然看得出「这一段是剧透」。 */
+[data-spoiler="shown"] {
+  background-color: var(--muted);
+  color: inherit;
+}
+
+/*
+ * 编辑器里的剧透：半透明灰底，字保持正文的颜色。
+ *
+ * 上面一格是给读者看的 —— 底色与字色同值，内容被盖住。作者不能照同一个样子：
+ * 看不见刚打进去的字，「按钮没反应」与「字被盖住了」在屏幕上就是同一幅画面。
+ *
+ * 标记由 `editor/node-renderers/spoiler.ts` 的 `createDOM` 加上，只有编辑器一份带
+ * 该标记：前台走 `rich-content/core.tsx`，不经过 Lexical 的 DOM。
+ *
+ * `color: inherit` 而不是写死一个黑：深浅两套主题下正文色各是一个值，写死会让其中
+ * 一套里的字与底色同明度。
+ *
+ * 底色取三成。更淡时在深色主题下与正文底色分不开，作者看不出正写在剧透里，
+ * 而该底色唯一的用处即此。
+ *
+ * `cursor` 与 `user-select` 都要在此处改回来。上面一格面向读者（`pointer` 加不可
+ * 选，避免拖选时把看不见的字选走），而作者在写字：光标应为文本光标，文字应可选
+ * 中。少了此两条，「剧透内部无法选中文字改错字」会像编辑器故障。
+ */
+[data-spoiler][data-spoiler-editing] {
+  background-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+  color: inherit;
+  cursor: text;
+  user-select: auto;
+}
+
+/*
+ * 前台正文里的剧透。判据是类名，与编辑器两条属性选择器天然分开：编辑器一份由
+ * Lexical 的 `createDOM` 造，不认识该类。
+ *
+ * 遮掩与揭示全由本节的 CSS 承担，服务端出来的 HTML 已完整可用：底色撤掉即是揭示，
+ * 不必等水合，也无「脚本未运行则永久盖着」一档。点击定格需要记住一次状态，属于
+ * 增量，缺了只是少一种揭示方式，内容一字不少。
+ *
+ * `background-color` 与 `color` 同值，与上面同一条理由：把字盖住的是一个色块，
+ * 而不是一个洞。区别只在揭示时撤掉底色、让文字显出来。
+ *
+ * `text-decoration: none` 是必须的 —— 元素是 `del`，浏览器默认画一条删除线，
+ * 盖着时该线会从色块边缘透出。
+ */
+.spoiler {
+  border-radius: var(--radius-sm);
+  padding: 0 2px;
+  background-color: var(--foreground);
+  color: var(--foreground);
+  text-decoration: none;
+  cursor: pointer;
+  /* 盖着时不应被选走：拖选划过只会选中一块看不见的内容，而松手之后该段在读者
+     眼里仍是一条未被选中的黑条。 */
+  user-select: none;
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
+}
+
+/*
+ * 盖着时，内部元素一并盖住。
+ *
+ * 底色加在本元素上，而子元素各带自身的颜色（链接是链接色、行内代码另一色），
+ * 并不继承父级 —— 于是被盖住的文字里夹一个链接时，该链接会原样透出。下划线同理：
+ * 线画在色块之上，露出一条。
+ *
+ * 本条一直存在此缺口，先前只处理了纯文字的情形。
+ */
+.spoiler:not(.spoiler-revealed):not(:hover):not(:focus-visible) * {
+  color: inherit;
+  text-decoration: none;
+}
+
+/*
+ * 揭示的三条路径：悬停、键盘聚焦、点击定格。
+ *
+ * 前两条是临时的 —— 指针移开、焦点离开即盖回。读者要的是「点开即保持打开」，
+ * 该步无纯 CSS 写法，需记住一次状态；状态落在 `.spoiler-revealed` 类上，由
+ * `rich-content/index.tsx` 的一处委托加卸。
+ *
+ * 类名不进节点、不进数据库。读者是否点开过属于阅读现场的瞬时状态，不属于文章的
+ * 一次修改 —— 写进内容则会被序列化、随文档复制。
+ */
+.spoiler:hover,
+.spoiler:focus-visible,
+.spoiler.spoiler-revealed {
+  background-color: transparent;
+  color: inherit;
+}
+
+.spoiler:focus-visible {
+  outline: 2px solid var(--note);
+  outline-offset: 1px;
+}
+
+/*
+ * 打印时不该留一块黑：纸上的色块既费墨又看不出内容。
+ * 直接摊成一条删除线，正是 `del` 本来就该有的样子。
+ */
+@media print {
+  .spoiler {
+    background-color: transparent;
+    color: inherit;
+    text-decoration: line-through;
+    user-select: auto;
+  }
+
+  /*
+    上一节「盖着时连子元素一并盖住」在纸上不成立 —— 纸面本来就不盖。
+    选择器须写成完全相同的形状：上方一条的权重来自四个 `:not()`，只写 `.spoiler *`
+    会被压过去，删除线落不到夹在内部的链接与行内代码上。
+  */
+  .spoiler *,
+  .spoiler:not(.spoiler-revealed):not(:hover):not(:focus-visible) * {
+    color: inherit;
+    text-decoration: inherit;
+  }
+}
+
+/* 键盘走到它上面时给一个焦点环 —— 它是可点的，就该能被看见。 */
+[data-spoiler]:focus-visible {
+  outline: 2px solid var(--note);
+  outline-offset: 1px;
+}
+
+/* ── 代码块的语法高亮 ────────────────────────────────────────────────────
+   这些类名来自 Prism（`@lexical/code` 内置的高亮器），**不是 Lexical 的节点主题**
+   —— theme 只管 Lexical 自己给节点加的类，管不到 tokenizer 吐出来的东西。所以
+   它们只能写在 CSS 里。
+
+   ⚠️ 配色走语义 token，不写死色值。一是换主题时要跟着变，二是 `check:colors`
+   会拦硬编码的颜色（只有 `globals.css` 在豁免名单里）。
+
+   语义色本来是为「提示框」定的（蓝=提示、绿=成功、黄=警告、红=危险、紫=重要），
+   拿来做语法高亮是一种复用 —— 但它们的色相与业界常见的代码配色本来就同源
+   （这一套的基准就是 GitHub 的提示配色），所以读起来不会别扭。
+*/
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+/* 关键字与标签：代码里「结构」那一层，用最重的颜色。 */
+.token.keyword,
+.token.tag,
+.token.boolean,
+.token.important {
+  color: var(--caution);
+}
+
+/* 字符串与属性值：字面量，用蓝色 —— 它与关键字是两类不同的东西，
+   读者扫一眼就该分开。 */
+.token.string,
+.token.attr-value,
+.token.attr-name,
+.token.char,
+.token.url {
+  color: var(--note);
+}
+
+/* 函数名与类名：标识符里最值得注意的一类。 */
+.token.function,
+.token.class-name,
+.token.builtin {
+  color: var(--important);
+}
+
+.token.number,
+.token.constant,
+.token.symbol {
+  color: var(--important);
+}
+
+/* 运算符与标点：顿挫，不该抢注意力。 */
+.token.operator,
+.token.punctuation {
+  color: var(--muted-foreground);
+}
+
+.token.deleted {
+  color: var(--caution);
+}
+
+.token.inserted {
+  color: var(--success);
+}
+
+/* 命名空间的不透明度标记：Prism 用它做「这一段的颜色更淡」，
+   而不是给它自己的颜色。保留这个语义，别覆盖成实色。 */
+.token.namespace {
+  opacity: 0.7;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   提示区 / 横幅 / 标签
+   ══════════════════════════════════════════════════════════════════════════
+
+   这三个块的正文是**真正的子节点**（`lib/lexical/nodes/rich-blocks.ts`），所以样式
+   必须落在 `createDOM` 造出来的那个元素上 —— 元素节点没有 React 渲染件可挂。
+
+   ══════════════════════════════════════════════════════════════════════════
+   ⚠️ 三种块必须长得**不一样**
+   ══════════════════════════════════════════════════════════════════════════
+   它们共用同一个语气集合，所以只靠 `data-tone` 分不出彼此 —— 而先前那版正是这么
+   写的，结果是三个块一模一样，作者看不出自己插的是哪一种。
+
+   所以元素上还带着 `data-block`（类型名）。两轴分开：
+
+     data-tone    决定**颜色**与**图标**
+     data-block   决定**形状与排版**
+
+   一个改色、一个改形，互不干扰 —— 于是「横幅换成警告色」不需要再写一条规则。
+
+   ── 图标为什么是 CSS 画的，不是 React 渲染的 ──────────────────────────
+   元素节点的内容由 Lexical 自己往 `createDOM` 的元素里塞。在那一层插 React
+   子树会让 Lexical 的协调与 React 的协调抢同一个 DOM 节点 —— 那是很难查的一类
+   冲突。所以图标走 `::before` + `mask-image`：纯样式，不碰 DOM 结构。
+
+   代价是图标要以 data URI 的形式写在 CSS 里，改一个图标要改这里的字符串。
+   这一处值得 —— 另一种做法（插件往块里注入 React）的复杂度高得多。
+*/
+
+/* 语气 → 颜色。六个各一行，比在每种块上重复一遍整段声明清楚。 */
+[data-tone="note"] { --tone-color: var(--note); }
+[data-tone="success"] { --tone-color: var(--success); }
+[data-tone="warning"] { --tone-color: var(--warning); }
+[data-tone="caution"] { --tone-color: var(--caution); }
+[data-tone="important"] { --tone-color: var(--important); }
+[data-tone="neutral"] { --tone-color: var(--neutral); }
+
+/* 语气 → 图标。六个同样各一行。 */
+[data-tone="note"]::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='10'/%3E%3Cpath%20d='M12%2016v-4'/%3E%3Cpath%20d='M12%208h.01'/%3E%3C/svg%3E"); }
+[data-tone="success"]::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='10'/%3E%3Cpath%20d='m9%2012%202%202%204-4'/%3E%3C/svg%3E"); }
+[data-tone="warning"]::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m21.73%2018-8-14a2%202%200%200%200-3.48%200l-8%2014A2%202%200%200%200%204%2021h16a2%202%200%200%200%201.73-3'/%3E%3Cpath%20d='M12%209v4'/%3E%3Cpath%20d='M12%2017h.01'/%3E%3C/svg%3E"); }
+[data-tone="caution"]::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='12'%20cy='12'%20r='10'/%3E%3Cpath%20d='M12%208v4'/%3E%3Cpath%20d='M12%2016h.01'/%3E%3C/svg%3E"); }
+[data-tone="important"]::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M15%2014c.2-1%20.7-1.7%201.5-2.5%201-.9%201.5-2.2%201.5-3.5A6%206%200%200%200%206%208c0%201%20.2%202.2%201.5%203.5.7.7%201.3%201.5%201.5%202.5'/%3E%3Cpath%20d='M9%2018h6'/%3E%3Cpath%20d='M10%2022h4'/%3E%3C/svg%3E"); }
+[data-tone="neutral"]::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='3'%20y='3'%20width='18'%20height='18'%20rx='2'/%3E%3Cpath%20d='M8%209h8'/%3E%3Cpath%20d='M8%2013h6'/%3E%3C/svg%3E"); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   提示区：一个**圆角框**，左侧一道色条
+   ══════════════════════════════════════════════════════════════════════════ */
+
+[data-block="alert-quote"] {
+  position: relative;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in oklab, var(--tone-color) 30%, transparent);
+  border-inline-start: 3px solid var(--tone-color);
+  background-color: color-mix(in oklab, var(--tone-color) 8%, transparent);
+  /* 左边多留一格给图标。 */
+  padding: 0.75rem 1rem 0.75rem 2.5rem;
+  margin-block: 1.25rem;
+}
+
+[data-block="alert-quote"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.9rem;
+  inset-inline-start: 0.85rem;
+  inline-size: 1em;
+  block-size: 1em;
+  background-color: var(--tone-color);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   横幅：一条**通栏的公告**，没有圆角、上下各一条线
+   ══════════════════════════════════════════════════════════════════════════
+
+   与提示区最容易混，差别刻意做在两处：
+
+     · 圆角 —— 提示区有，横幅没有（公告是「贴在墙上的一张纸」，不是「一个卡片」）
+     · 底色 —— 提示区是半透明的淡底，横幅是**实一点**的底，于是它在页面上更响
+
+   图标跟着变大一点，因为横幅通常一句话说完，图标是它唯一的视觉锚点。
+*/
+
+[data-block="banner"] {
+  position: relative;
+  border-block: 1px solid color-mix(in oklab, var(--tone-color) 35%, transparent);
+  border-radius: 0;
+  background-color: color-mix(in oklab, var(--tone-color) 14%, transparent);
+  padding: 0.85rem 1rem 0.85rem 2.75rem;
+  margin-block: 1.5rem;
+  font-weight: 500;
+}
+
+[data-block="banner"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.85rem;
+  inset-inline-start: 1rem;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  background-color: var(--tone-color);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   标签：句子中间的一枚**小药丸**
+   ══════════════════════════════════════════════════════════════════════════
+
+   ⚠️ 它是**行内**的，所以上面那两条的框、外边距、左侧留白一个都不能要 ——
+   照搬过去的话，一行字会被它撑得高矮不齐。
+
+   ⚠️ 它**不带图标**。图标是「这是一条通知」的标记，而标签本身就是一个词：
+   在词前面再顶一个图标，只会让它在一句话里显得很重。
+*/
+
+[data-block="tag"] {
+  display: inline-block;
+  border: 0;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--tone-color) 15%, transparent);
+  color: var(--tone-color);
+  padding: 0.05em 0.55em;
+  margin-inline: 0.15em;
+  font-size: 0.875em;
+  line-height: 1.6;
+  vertical-align: baseline;
+}
+
+/*
+  外链前面的小图标。
+
+  尺寸与对齐都要写死。图标是 link-icon-scope 插进去的裸 img，没有 Tailwind 类，
+  也没有任何继承来的字号。不写尺寸的话，浏览器按原图渲染（很多 favicon 是 32 或
+  64 像素），会把一行字撑得很高。
+
+  display: inline-block 是最要紧的一条。Tailwind 的 preflight 把 img 设成
+  display: block，少了覆盖，图标会独占一行，链接文字被挤到下一行去 —— 表现是
+  「行内链接的头像单独成行」。
+
+  垂直对齐用 text-bottom 而不是 middle：图标的基线是人眼判断的锚点，middle 会让
+  图标在中文行里高低不一。
+
+  本条规则在 1aa0b31 里被连带删掉了（该次提交在重写提示区与横幅的版式），此后图标
+  一直没有样式，于是落到上面写的 display: block 上。2026-09-19 补回。
+*/
+.link-favicon {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-end: 0.25em;
+  vertical-align: text-bottom;
+  border-radius: 999px;
+  background-color: transparent;
+  object-fit: contain;
+}
+
+/*
+  取不到站点图标时插入的曲别针。
+
+  颜色走 muted-foreground 令牌；描边取 currentColor，深浅主题各自生效。
+  stroke-width 与 Lucide 默认值一致（2 / 24 视口）。
+*/
+.link-favicon-fallback {
+  color: var(--muted-foreground);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   共用的几条
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/*
+  ⚠️ 空的提示区与横幅要有可见的高度。
+
+  作者插入之后是先看到一块空的、再往里打字。不加这一条的话，空块的高度是 0 ——
+  看起来像是「点了没反应」，而那一类症状在这个项目里出现过好几次。
+*/
+[data-block="alert-quote"]:empty::after,
+[data-block="banner"]:empty::after {
+  content: "";
+  display: inline-block;
+  block-size: 1.25em;
+}
+
+/* 里面最后一段的上下外边距收掉，否则框里会多出一截空白。 */
+[data-block="alert-quote"] > :first-child,
+[data-block="banner"] > :first-child {
+  margin-block-start: 0;
+}
+
+[data-block="alert-quote"] > :last-child,
+[data-block="banner"] > :last-child {
+  margin-block-end: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   任务清单：左侧那个圈
+   ══════════════════════════════════════════════════════════════════════════
+
+   ⚠️ 这个圈不只是「好看」，它是**唯一的点击目标**。
+
+   `@lexical/list` 的点击判定（`handleCheckItemEvent`）这么算：读
+   `getComputedStyle(li, "::before").width`，再看点击的 X 落没落在
+   `[li 左边缘, li 左边缘 + 那个宽度]` 之内。落在里面才调 `toggleChecked()`。
+
+   两条推论，都不是可选的：
+
+     一、勾选框**必须**是 `li` 的 `::before`。画成一个真的子元素（span、input）
+        的话，`::before` 的宽度是 0，判定区间是空集，点不中。
+     二、`::before` **必须有一个显式的 width**。靠内容撑的话，`content: ""` 的
+        伪元素宽度同样是 0。
+
+   Lexical 造的是一个裸 `<li>` 加 `role="checkbox"` 与 `aria-checked`，标记完全
+   交给 CSS。`editor-theme.ts` 里那句「复选框由 Lexical 自己渲染成
+   input type=checkbox」说的不是一回事，那句是错的（2026-09-19 更正）。
+
+   ⚠️ `padding-inline-start: 0` 也不是多余的：判定窗口从 li 的**边框盒**左边缘量起，
+   而 `::before` 从**内容盒**开始。中间隔着内边距的话圈会整体右移，左边那半个圈
+   点不中。
+*/
+
+[role="checkbox"] {
+  /*
+    ⚠️ 圈与勾**都绝对定位到同一个点**，这是「不漂移」的关键。
+
+    先前是两枚行内元素靠负外边距叠在一起（勾用 `margin-inline-start: -1.05em`
+    拉回圈上）。那条路依赖两者的基线、字号、行高完全一致 —— 而它们不是：
+    伪元素各自按自己的字体度量对齐，差一点点就表现为勾整体偏右。
+
+    现在两枚都 `position: absolute` 且 `inset-inline-start: 0`，锚在同一个坐标上，
+    与字体度量无关。
+
+    ⚠️ `padding-inline-start` 与圈同宽：判定窗口从 li 的**边框盒**左边缘量起，
+    而圈从内容盒开始。留出这一格，圈就正好落在窗口里 —— 之前设成 0 是为了让两者
+    重合，现在靠绝对定位重合，内边距可以正常留给文字了。
+  */
+  position: relative;
+  list-style: none;
+  padding-inline-start: 1.55em;
+}
+
+[role="checkbox"]::before,
+[role="checkbox"]::after {
+  position: absolute;
+  inset-inline-start: 0;
+  /* 与首行文字对齐。行高是 1.75（见 theme），圈 1.05em，差的一半再微调。 */
+  top: 0.35em;
+  inline-size: 1.05em;
+  block-size: 1.05em;
+  content: "";
+}
+
+/* 那个圈。 */
+[role="checkbox"]::before {
+  border: 1.5px solid var(--border);
+  border-radius: 9999px;
+  background-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+/*
+  勾上：实心底。
+
+  ⚠️ 用的是色板里的 green，**不是 `--success` 那个语义色**。语义色跟着站点外观走
+  （站主把主调成红的时候，`--success` 也可能被换掉），而待办项的「完成」是一个
+  与站点配色无关的固定含义。色板色不随主题语义漂移。
+*/
+[role="checkbox"][aria-checked="true"]::before {
+  border-color: var(--palette-green);
+  background-color: var(--palette-green);
+}
+
+/*
+  那一笔勾。画在独立的 `::after` 上而不是塞进背景图 —— 背景图要一个真的颜色，
+  而这里是 `mask-image`，只取 alpha 通道，颜色由 `background-color` 给。
+  （与上面六个语气图标的做法同源。）
+
+  ⚠️ 颜色走 `--check-mark` 这个 token，不写 `white` 这种具名颜色。
+  具名写法**门槛拦不住** —— `check:colors` 只认十六进制 —— 而它同样是一处不受
+  主题控制的硬编码颜色，正是那条规矩要防的东西。
+*/
+[role="checkbox"]::after {
+  background-color: var(--check-mark);
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='3'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m5%2013%204.5%204.5L19%207'/%3E%3C/svg%3E");
+  mask-size: 72% 72%;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+[role="checkbox"][aria-checked="true"]::after {
+  opacity: 1;
+}
+
+/*
+  勾上之后文字划掉。
+
+  编辑器靠 Lexical 主题的 `listitemChecked`（`line-through`），前台也挂了同一个类。
+  这里再按属性接一道，是因为这一条**失效了看不出来**：勾还是勾，只是字不再划掉，
+  页面上只差一点点。多这一道的代价是零，少这一道的代价是一次静默退化。
+
+  ⚠️ **不压暗、不加透明度。** 完成态的绿色圈与勾用的是色板里的 `green` 原色
+  （2026-09-19 站主明确）—— 压暗会让它们看上去像蒙了一层灰。
+*/
+[role="checkbox"][aria-checked="true"] {
+  text-decoration: line-through;
+}
+
+/*
+  无序列表的**二级及以后**用空心圆圈。
+  一级仍是实心圆点（那是主题里 `list-disc` 给的），再深两层是方点 —— 无限嵌套时
+  靠这三种标记轮换，读者才分得清自己在第几层。
+*/
+ul ul {
+  list-style-type: circle;
+}
+
+ul ul ul {
+  list-style-type: square;
+}
+
+/*
+  内联代码。
+  
+  其不用灰底，也不描边
+  
+  先前的写法是 `bg-muted` 加一圈 `border`，但在提示区、横幅此类自带语气色的
+  底上，该块灰会像另一个色块叠了进去；彩色背景上尤其明显。
+
+  现在只叠一层薄遮罩：浅色主题用 15% 黑、深色主题用 12% 白（见 globals.css 的
+  `--inline-code-veil`），再给背景加 240% 的饱和度 —— 上下文的颜色会透过来并
+  被提亮一档，于是无论落在哪种底色上其都属于「该块」，而不是一个灰方块。
+
+  `box-decoration-break: clone` 让一行代码折成两行时，两段各自保留圆角与内边距，
+  而不是在断点处被拉成一整块。
+*/
+.inline-code {
+  font-family: var(--app-font-mono);
+  font-size: 0.85em;
+  border: 0;
+  border-radius: calc(var(--radius-sm) * 0.8);
+  padding: 0.1em 0.36em;
+  background-color: var(--inline-code-veil);
+  -webkit-backdrop-filter: saturate(var(--inline-code-saturate));
+  backdrop-filter: saturate(var(--inline-code-saturate));
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "gallery_photos" DROP COLUMN "blur_url";

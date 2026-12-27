@@ -1,0 +1,10 @@
+ALTER TYPE "public"."reading_product_kind" ADD VALUE 'download_card';--> statement-breakpoint
+ALTER TABLE "reading_products" DROP CONSTRAINT "reading_products_target";--> statement-breakpoint
+ALTER TABLE "article_access_policies" ADD COLUMN "member_tier_prices" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "reading_products" ADD COLUMN "download_card_key" text;--> statement-breakpoint
+CREATE INDEX "reading_products_download_card_idx" ON "reading_products" USING btree ("article_id","download_card_key");--> statement-breakpoint
+ALTER TABLE "reading_products" ADD CONSTRAINT "reading_products_target" CHECK (
+    ("reading_products"."kind" = 'membership' AND "reading_products"."membership_tier_id" IS NOT NULL AND "reading_products"."article_id" IS NULL AND "reading_products"."column_id" IS NULL AND "reading_products"."download_card_key" IS NULL AND ("reading_products"."duration_days" IS NULL OR "reading_products"."duration_days" > 0))
+    OR ("reading_products"."kind" = 'article' AND "reading_products"."membership_tier_id" IS NULL AND "reading_products"."article_id" IS NOT NULL AND "reading_products"."column_id" IS NULL AND "reading_products"."download_card_key" IS NULL AND "reading_products"."duration_days" IS NULL)
+    OR ("reading_products"."kind" = 'column' AND "reading_products"."membership_tier_id" IS NULL AND "reading_products"."article_id" IS NULL AND "reading_products"."column_id" IS NOT NULL AND "reading_products"."download_card_key" IS NULL AND "reading_products"."duration_days" > 0 AND "reading_products"."duration_days" IS NOT NULL)
+    OR ("reading_products"."kind"::text = 'download_card' AND "reading_products"."membership_tier_id" IS NULL AND "reading_products"."article_id" IS NOT NULL AND "reading_products"."column_id" IS NULL AND "reading_products"."download_card_key" IS NOT NULL AND char_length("reading_products"."download_card_key") > 0 AND "reading_products"."duration_days" IS NULL));

@@ -1,0 +1,4887 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * 动效层：时长、缓动与入场/退场预设。放在 Tailwind 之后、其余规则之前 ——
+ * 它里面有 `@theme` 块，必须晚于 `tailwindcss` 才生效。
+ */
+@import "../styles/motion.css";
+@import "../styles/footer.css";
+
+/*
+ * 纸面：随笔的阅读表面（冷白 / 深空灰）。
+ *
+ * 与动效层分开一份，是因为它管的是**颜色与表面**，不是时间 —— 两者改动的理由不同，
+ * 合在一处会让「调纸色」和「调节奏」看起来像同一件事。
+ *
+ * 放在这里（Tailwind 之后）与 motion.css 同理：它也要能覆盖主题默认值。
+ * 它不含 `@theme`，所以顺序上其实不挑，但两条导入挨着更清楚。
+ */
+@import "../styles/paper.css";
+@import "../styles/essays.css";
+@import "../styles/content.css";
+
+@font-face {
+  font-family: "Source Han Serif SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/noto-serif-sc/noto-serif-sc-chinese-simplified-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Han Serif SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/noto-serif-sc/noto-serif-sc-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Source Han Serif SC";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/noto-serif-sc/noto-serif-sc-chinese-simplified-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Han Serif SC";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/noto-serif-sc/noto-serif-sc-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    /*
+      字族的来源。`--app-font-*` 在下方的 :root 中定义：该层承载完整的系统字体
+      回退表，`@theme inline` 只负责把工具类接到对应名称上。
+
+      此处不写回 `var(--font-sans)` 的同名形式。本项此前采用该形式，依据是
+      next/font 的类在 `<html>` 上提供同名变量。换字族后 next/font 提供的是
+      `--font-lexend-deca`，沿用同名会形成自引用。
+    */
+    --font-heading: var(--app-font-heading);
+    --font-sans: var(--app-font-sans);
+    --font-mono: var(--app-font-mono);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-caution: var(--caution);
+    --color-caution-foreground: var(--caution-foreground);
+    --color-important: var(--important);
+    --color-important-foreground: var(--important-foreground);
+    --color-note: var(--note);
+    --color-note-foreground: var(--note-foreground);
+    --color-neutral: var(--neutral);
+    --color-neutral-foreground: var(--neutral-foreground);
+    --color-palette-red: var(--palette-red);
+    --color-palette-orange: var(--palette-orange);
+    --color-palette-yellow: var(--palette-yellow);
+    --color-palette-green: var(--palette-green);
+    --color-palette-mint: var(--palette-mint);
+    --color-palette-teal: var(--palette-teal);
+    --color-palette-cyan: var(--palette-cyan);
+    --color-palette-blue: var(--palette-blue);
+    --color-palette-indigo: var(--palette-indigo);
+    --color-palette-purple: var(--palette-purple);
+    --color-palette-pink: var(--palette-pink);
+    --color-palette-brown: var(--palette-brown);
+    /*
+     * 开关的配色。它刻意不跟主题（品牌）色走 —— 理由写在 `:root` 里 `--switch-on`
+     * 那段。注册成正式的主题色，`bg-switch-on` / `bg-switch-thumb` 就是普通工具类；
+     * 直接写 `bg-(--switch-on)` 那种括号简写虽然也能编译，但它把「这是个颜色」这件事
+     * 藏进了括号，产物上不容易一眼看出对应关系。
+     *
+     * 滑块写成字面量而不是 `var(--switch-thumb)`：它浅深两档完全相同，多留一跳只会
+     * 多一个可能解析不到的地方。轨道必须走变量 —— 它的两档是两个颜色。
+     */
+    --color-switch-on: var(--switch-on);
+    --color-switch-thumb: #ffffff;
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    --article-page-width: 60.5rem;
+    --essay-body-width: 42.5rem;
+    --book-chapter-width: 45rem;
+
+    /*
+      全站字族。
+
+      `--font-lexend-deca`、`--font-inter` 与 `--font-jetbrains-mono` 由 `<html>` 上的
+      next/font 类提供，本处只负责拼出完整回退表：
+
+      英文      标题、正文与控制台可分别选择 Lexend Deca、系统字体或 Inter。
+                三档都接 `--app-font-system`，覆盖规则在本块之后
+      中文      -apple-system、苹方、Microsoft YaHei、MiSans、HarmonyOS Sans、
+                思源黑体（Google 的 Noto Sans SC）、系统默认
+      等宽      Menlo、SF Mono、Maple Mono、JetBrains Mono、系统等宽
+
+      系统栈按平台优先排列：苹果系统先试 SF Pro Text 与 SF Pro Display，Windows
+      先试 Segoe UI，安卓与 Linux 落到 Roboto。中文字体排在拉丁字体之后，汉字缺字
+      时逐个回退。
+    */
+    --app-font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text",
+        "SF Pro Display", "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei",
+        "MiSans", "HarmonyOS Sans", "Noto Sans SC", sans-serif;
+    --app-font-lexend: var(--font-lexend-deca), var(--app-font-system);
+    --app-font-inter: var(--font-inter), var(--app-font-system);
+    --app-font-ibm-plex-sans: var(--font-ibm-plex-sans), var(--app-font-system);
+    --app-font-outfit: var(--font-outfit), var(--app-font-system);
+    --app-font-sans: var(--app-font-lexend);
+    --app-font-heading: var(--app-font-lexend);
+    /*
+      等宽默认优先 SF Mono / Menlo，再由 IBM Plex Mono 与 JetBrains Mono 兜底；
+      设置里选「统一」时由下方 data-mono-font 规则切到纯 IBM Plex Mono。
+    */
+    --app-font-mono: "SF Mono", Menlo, var(--font-ibm-plex-mono),
+        var(--font-jetbrains-mono), ui-monospace, monospace;
+    /*
+      内联代码的遮罩。浅色用黑 15%、深色用白 12%：浅色档取值更高，因为白底上
+      同一档透明度的黑比深底上的白更轻。数值集中在本文件（globals.css 是色值豁免
+      文件），content.css 只引用变量。
+    */
+    --inline-code-veil: color-mix(in srgb, #000 15%, transparent);
+    --inline-code-saturate: 240%;
+
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    /*
+     * 二级导航栏的高度（`--subnav-h`）不在 :root 写死：由文章页与随笔页按总闸公布
+     * （开着是 3.5rem，关着是 0px）。写死的话，关闭总闸时文章页右侧的固定目录仍会
+     * 多算一条导航栏的高度，压在正文上。
+     *
+     * 公布在页面里而不是外壳里，理由写在 `lib/settings/nav-layout.ts` 的
+     * `SUBNAV_HEIGHT`。消费者有两处：二级导航栏自己的高度，以及目录的定位偏移。
+     */
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    /* 音乐舱浮窗的桌面最大高度：80% 的 iPhone 屏幕高度（844 × 0.8 约 675px）。 */
+    --music-window-max-height: 675px;
+    /* 移动端胶囊占位时 Toast 的让位偏移，播放器挂载时写入实际值。 */
+    --music-capsule-offset: 0px;
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    /*
+     * 语义色。这里是静态兜底 —— 实际值由 `lib/settings/theme.ts` 生成、注入到
+     * <style> 里（见 app/layout.tsx），后台改了立刻生效。留一份静态默认值是为了
+     * 万一那次读取失败，界面不至于缺变量。
+     *
+     * ══════════════════════════════════════════════════════════════════════
+     * ⚠️ 这六个值**必须与 `theme.ts` 的 `SEMANTIC_TOKENS` 默认值逐个相等**
+     * ══════════════════════════════════════════════════════════════════════
+     * 它们是同一件事的两个副本：一份是「读不到设置时」的兜底，一份是「首次安装
+     * 写进设置里」的默认值。不一致的话，症状是**首屏与设置页显示的配色不一样** ——
+     * 而且只在数据库读失败的那一瞬间出现，最难复现。
+     *
+     * 2026-09-13 修之前它们就是不一致的：`--important` 这里是蓝、theme.ts 里是紫；
+     * `--note` 这里是灰、theme.ts 里是蓝；`--caution` 这里是橙、theme.ts 里是红。
+     * 文章 Banner 的「提示」有时紫有时蓝，一部分原因就在这里。
+     *
+     * 配色基准是 **GitHub 的提示框配色**（站主 2026-09-13 明确要求保留）：
+     * 蓝 = 提示、绿 = 成功、黄 = 警告、红 = 危险、紫 = 重要、灰 = 次要。
+     * `scripts/probe-semantic-colors.ts` 会逐个比对这两份。
+     */
+    --note: #0969da;
+    --note-foreground: #ffffff;
+    --success: #1a7f37;
+    --success-foreground: #ffffff;
+    --warning: #9a6700;
+    --warning-foreground: #ffffff;
+    --caution: #cf222e;
+    --caution-foreground: #ffffff;
+    --important: #8250df;
+    --important-foreground: #ffffff;
+    --neutral: #656d76;
+    --neutral-foreground: #ffffff;
+
+    /*
+     * ── 调色板：十二色 ──────────────────────────────────────────────────
+     *
+     * 给**按类型上色**的东西用，眼下唯一的用处是文件类型图标（文档、压缩包、
+     * 音频、安装包各一色）。它不承担语义 —— 「红」不表示错误，「绿」不表示成功。
+     * 那件事由上面那六个语义色管，两者不要混用。
+     *
+     * ⚠️ 亮暗两套值，不是同一套调透明度。
+     *
+     * 暗色下这些颜色整体提亮、降饱和（例如红从 #FF3B30 到 #FF453A）—— 那是为了
+     * 让它们在深底上**保持同一个视觉重量**。直接把亮色那套放到暗底上，饱和的
+     * 部分会发亮得刺眼，而浅黄几乎看不见。
+     *
+     * 📌 取值来自 iOS 系统色。它们在两套主题下各自与系统对齐，所以这套对照关系
+     * 不用自己维护 —— 跟着系统走就行。
+     */
+
+
+    /*
+     * 荧光笔的底色。五档，**与文字颜色不是同一套色**。
+     *
+     * 先前这里跟着 `--palette-*` 走了十二档，那是错的：色板是给文字用的饱和色，
+     * 铺成一大片底色时最亮的那几档会把字压住。这五个是专门挑的低饱和底色
+     * （站主 2026-09-19 指定的取值）。
+     *
+     * ⚠️ **透明度在这里分浅色与深色两套**（24% / 48%），而编辑器里存的是一个
+     * `var(--hl-*)` 引用 —— 存引用而不是存算好的颜色，明暗两套才可能成立：
+     * 存成 `color-mix(… 24% …)` 的话，切到深色主题它仍然是 24%，因为那个值已经
+     * 写死在正文里了。
+     *
+     * ⚠️ 深色那一档更浓而不是更淡。浅底上 24% 已经看得出来，而同一个颜色铺在
+     * 深底上会几乎消失 —— 这是加亮底色的老问题：底色比字还暗的时候，它就不再是
+     * 「高亮」了。
+     *
+     * ⚠️ 这一组**必须留在下面那个 `:root` 里面**。它先前是自己另起一个 `:root { }`
+     * 包着的，而那正好落在已有的 `:root` 内部 —— CSS 嵌套把 `:root { :root { … } }`
+     * 展平成 `:root :root`，那个选择器匹配不到任何元素（`html` 不是自己的后代），
+     * 于是浅色模式下的十二个 `--hl-*` **一个都没有生效**，而深色那六个是好的
+     * （`.dark` 在顶层）。症状是「浅色下荧光笔完全不显示」，没有任何报错。
+     */
+    --hl-wheat: color-mix(in oklab, #DBBE75 24%, transparent);
+    --hl-sky: color-mix(in oklab, #72D0ED 24%, transparent);
+    --hl-lilac: color-mix(in oklab, #CAB3F7 24%, transparent);
+    --hl-mint: color-mix(in oklab, #73D6C3 24%, transparent);
+    --hl-coral: color-mix(in oklab, #FAAA99 24%, transparent);
+
+    /*
+     * 自定义取色那个小圆点上的彩虹。
+     *
+     * 它是一块**招牌**而不是一种颜色：作用是让「这里能挑任意颜色」这件事一眼看得出来。
+     * 由色板拼成，所以它是全站唯一一处真的需要把十二个色并排放的地方。
+     *
+     * ⚠️ 走 token 而不是在组件里写 `conic-gradient(...)`：`check:colors` 按文件数
+     * 十六进制字面量，写在 tsx 里就是十二处新增的硬编码颜色。
+     */
+    --rainbow: conic-gradient(
+        from 0deg,
+        var(--palette-red),
+        var(--palette-orange),
+        var(--palette-yellow),
+        var(--palette-green),
+        var(--palette-cyan),
+        var(--palette-blue),
+        var(--palette-indigo),
+        var(--palette-purple),
+        var(--palette-pink),
+        var(--palette-red)
+    );
+
+    --palette-red: #FF3B30;
+    --palette-orange: #FF9500;
+    --palette-yellow: #FFCC00;
+    --palette-green: #34C759;
+    --palette-mint: #00C7BE;
+    --palette-teal: #30B0C7;
+    --palette-cyan: #32ADE6;
+    --palette-blue: #007AFF;
+    --palette-indigo: #5856D6;
+    --palette-purple: #AF52DE;
+    --palette-pink: #FF2D55;
+    --palette-brown: #A2845E;
+    /*
+     * 开关选中态的轨道色：系统绿。
+     *
+     * 刻意是一个写死的常量，**不接主题引擎**（上面那批语义色是由
+     * `lib/settings/theme.ts` 生成、注入的，这个不是）。开关表达的是「开 / 关」，
+     * 不是品牌装饰 —— 跟着品牌色走的话，品牌色取红时它看起来像警告，取灰时开与关
+     * 几乎分不出来。滑块恒为白色也是同一个理由，见 `components/ui/switch.tsx`。
+     */
+    --switch-on: #34c759;
+    /*
+     * 待办项勾上之后那一笔勾的颜色。
+     *
+     * 与上面的 `--switch-on` 同族：一个写死的常量，不接主题引擎。它画在一个
+     * `--palette-green` 的实心圆上，而那个绿是固定含义的（见 `content.css` 里
+     * 待办那一节），所以这一笔必须**在任何主题下都读得出来** —— 取任何一个
+     * 「前景色」语义 token 都会把这件事交回给配色方案，而配色方案管不到那个绿。
+     *
+     * ⚠️ 先前后这里写的是 `background-color: white` 这个**具名颜色**。
+     * `check:colors` 只认十六进制，抓不到具名写法 —— 门槛没拦住，是漏的。
+     */
+    --check-mark: #ffffff;
+    --reading-shelf-top: #ffffff;
+    --reading-shelf-bottom: #f4f4f6;
+    --reading-surface: #f4f4f6;
+    --reading-surface-elevated: rgba(255, 255, 255, 0.94);
+    --reading-toc-active: #e7e7ea;
+    --reading-line: rgba(17, 17, 19, 0.1);
+    --reading-paper-bg: #f7f3eb;
+    --reading-paper-fg: #262118;
+    --reading-paper-muted: #786d5c;
+    --reading-paper-line: rgba(66, 52, 34, 0.14);
+    --reading-cover-shadow: 0 14px 28px rgba(0, 0, 0, 0.14), 0 7px 10px -2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.16);
+    --reading-dock-shadow: 0 2px 6px rgba(20, 19, 18, 0.08), 0 12px 30px rgba(20, 19, 18, 0.16);
+    --reading-card-shadow: 0 1px 2px rgba(20, 19, 18, 0.05), 0 6px 20px rgba(20, 19, 18, 0.08);
+    --reading-highlight-tint: rgba(255, 59, 48, 0.16);
+    /*
+     * 页头占掉的高度。
+     *
+     * 全屏海报用它算「一屏还剩多少」（`calc(100svh - var(--site-header-h))`），否则
+     * 海报会连同页头一起超出视口。真实值由 `(site)/layout.tsx` 按当前的滚动行为挂在
+     * 一个共同祖先上 —— 这里是兜底，让那条 `calc` 在单独渲染这个组件时也算得出值。
+     */
+    --site-header-h: 3.5rem;
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.625rem;
+    /*
+      随笔的电子手记表面：只用现有语义色的明度差分层，不新增色相。
+      封面上的白字与遮罩不随主题反转，因此单独成 token。
+    */
+    --surface-quiet: color-mix(in oklab, var(--muted) 62%, var(--background));
+    --essay-drawer-shadow:
+        0 1px 2px oklch(0 0 0 / 4%), 0 18px 44px -28px oklch(0 0 0 / 22%);
+    --essay-field-shadow: 0 1px 2px oklch(0 0 0 / 5%);
+    --essay-action-bg: var(--background);
+    --essay-action-bg-hover: color-mix(in oklab, var(--muted) 55%, var(--background));
+    --essay-action-border: color-mix(in oklab, var(--border) 85%, transparent);
+    --essay-action-shadow: 0 1px 2px oklch(0 0 0 / 5%);
+    --essay-on-cover: oklch(1 0 0);
+    --essay-on-cover-muted: oklch(1 0 0 / 82%);
+    --essay-chip-bg: oklch(1 0 0 / 16%);
+    --essay-cover-scrim-strong: oklch(0.1 0 0 / 92%);
+    --essay-cover-scrim-mid: oklch(0.1 0 0 / 55%);
+    --essay-unlock-duration: 240ms;
+    --essay-unlock-ease: ease-out;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+    /*
+      语法高亮的 token 配色（按 Xcode Light 语法色板取色）。
+
+      hljs 只吐类名 —— 它把 `const` 包成 `<span class="hljs-keyword">`，剩下的全归使用
+      方。放在主题变量里而不是直接写进下面那些 `.hljs-*` 规则，理由与上面几组语义色
+      一样：深色模式要能在同一个地方整体换一套，而不是把十几条规则各写两遍。
+    */
+    --syntax-plain: var(--foreground);
+    --syntax-keyword: #c4246e;
+    --syntax-string: #ca2c1d;
+    --syntax-number: #0078b8;
+    --syntax-link: #0049c1;
+    --syntax-preprocessor: #906918;
+    --syntax-comment: #6c7986;
+    --syntax-attr: #007e9e;
+    --syntax-title: #006279;
+    --syntax-type: #00856f;
+    --syntax-member: #00695c;
+    --syntax-built-in: #9d31cf;
+    --syntax-literal: #8b0099;
+    --syntax-addition: #00894a;
+    --syntax-deletion: #cc2623;
+}
+
+html[data-body-font="inter"],
+html:not([data-body-font])[data-latin-font="inter"] {
+    --app-font-sans: var(--app-font-inter);
+}
+
+html[data-body-font="ibm-plex-sans"] {
+    --app-font-sans: var(--app-font-ibm-plex-sans);
+}
+
+html[data-body-font="outfit"] {
+    --app-font-sans: var(--app-font-outfit);
+}
+
+html[data-body-font="system"],
+html:not([data-body-font])[data-latin-font="system"] {
+    --app-font-sans: var(--app-font-system);
+}
+
+html[data-heading-font="inter"],
+html:not([data-heading-font])[data-latin-font="inter"] {
+    --app-font-heading: var(--app-font-inter);
+}
+
+html[data-heading-font="ibm-plex-sans"] {
+    --app-font-heading: var(--app-font-ibm-plex-sans);
+}
+
+html[data-heading-font="outfit"] {
+    --app-font-heading: var(--app-font-outfit);
+}
+
+html[data-heading-font="system"],
+html:not([data-heading-font])[data-latin-font="system"] {
+    --app-font-heading: var(--app-font-system);
+}
+
+/* 等宽字体：缺省与 default 用系统优先回退链，ibm-plex-mono 统一使用自托管字面。 */
+html[data-mono-font="ibm-plex-mono"] {
+    --app-font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
+}
+
+/* 控制台的 Select 等浮层挂载在 body，需与布局容器使用同一套字体。 */
+[data-dashboard-font="lexend"],
+body:has([data-dashboard-font="lexend"]) {
+    --dashboard-font: var(--app-font-lexend);
+}
+
+[data-dashboard-font="inter"],
+body:has([data-dashboard-font="inter"]) {
+    --dashboard-font: var(--app-font-inter);
+}
+
+[data-dashboard-font="ibm-plex-sans"],
+body:has([data-dashboard-font="ibm-plex-sans"]) {
+    --dashboard-font: var(--app-font-ibm-plex-sans);
+}
+
+[data-dashboard-font="outfit"],
+body:has([data-dashboard-font="outfit"]) {
+    --dashboard-font: var(--app-font-outfit);
+}
+
+[data-dashboard-font="system"],
+body:has([data-dashboard-font="system"]) {
+    --dashboard-font: var(--app-font-system);
+}
+
+[data-dashboard-font],
+body:has([data-dashboard-font]) {
+    --app-font-sans: var(--dashboard-font);
+    --app-font-heading: var(--dashboard-font);
+    font-family: var(--app-font-sans);
+}
+
+.dark {
+  /*
+    内联代码的遮罩：深色档用白 12%。比浅色档低 3 个百分点，因为浅字放在深底上
+    同一档透明度的反差更明显。见 `:root` 里 `--inline-code-veil` 的说明。
+  */
+  --inline-code-veil: color-mix(in srgb, #fff 12%, transparent);
+  /* 荧光笔底色在深色主题下更浓（理由见上面那一节）。 */
+  --hl-wheat: color-mix(in oklab, #DBBE75 48%, transparent);
+  --hl-sky: color-mix(in oklab, #72D0ED 48%, transparent);
+  --hl-lilac: color-mix(in oklab, #CAB3F7 48%, transparent);
+  --hl-mint: color-mix(in oklab, #73D6C3 48%, transparent);
+  --hl-coral: color-mix(in oklab, #FAAA99 48%, transparent);
+
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    /* 深色模式的语义色：同一色相提亮，否则压在近黑背景上读不出来。 */
+    --note: #4493f8;
+    --note-foreground: #ffffff;
+    --success: #3fb950;
+    --success-foreground: #ffffff;
+    --warning: #d29922;
+    --warning-foreground: #ffffff;
+    --caution: #f85149;
+    --caution-foreground: #ffffff;
+    --important: #a371f7;
+    --important-foreground: #ffffff;
+    --neutral: #8b949e;
+    --neutral-foreground: #ffffff;
+
+    --palette-red: #FF453A;
+    --reading-shelf-top: #000000;
+    --reading-shelf-bottom: #17171b;
+    --reading-surface: #1d1d21;
+    --reading-surface-elevated: rgba(28, 28, 32, 0.94);
+    --reading-toc-active: #2c2c31;
+    --reading-line: rgba(255, 255, 255, 0.12);
+    --reading-paper-bg: #1c1a17;
+    --reading-paper-fg: #e7e0d4;
+    --reading-paper-muted: #9e9383;
+    --reading-paper-line: rgba(231, 224, 212, 0.14);
+    --reading-cover-shadow: 0 16px 32px rgba(0, 0, 0, 0.45), 0 8px 12px -2px rgba(0, 0, 0, 0.72), 0 1px 2px rgba(0, 0, 0, 0.5);
+    --reading-dock-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.55);
+    --reading-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 24px rgba(0, 0, 0, 0.4);
+    --reading-highlight-tint: rgba(255, 69, 58, 0.22);
+    --palette-orange: #FF9F0A;
+    --palette-yellow: #FFD60A;
+    --palette-green: #30D158;
+    --palette-mint: #63E6E2;
+    --palette-teal: #40CBE0;
+    --palette-cyan: #64D2FF;
+    --palette-blue: #0A84FF;
+    --palette-indigo: #5E5CE6;
+    --palette-purple: #BF5AF2;
+    --palette-pink: #FF375F;
+    --palette-brown: #AC8E68;    /* 深色模式下的系统绿：同一色相提亮，否则压在近黑背景上偏暗。 */
+    --switch-on: #30d158;
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    /*
+      深色下按钮表面必须比信头的 --surface-quiet 亮一档：在安静表面上叠一档
+      前景色明度，而不是复用更暗的 --card。
+    */
+    --surface-quiet: color-mix(in oklab, var(--muted) 60%, var(--background));
+    --essay-drawer-shadow:
+        0 1px 2px oklch(0 0 0 / 35%), 0 22px 52px -30px oklch(0 0 0 / 70%);
+    --essay-field-shadow: 0 1px 2px oklch(0 0 0 / 30%);
+    --essay-action-bg: color-mix(in oklab, var(--foreground) 10%, var(--surface-quiet));
+    --essay-action-bg-hover: color-mix(in oklab, var(--foreground) 16%, var(--surface-quiet));
+    --essay-action-border: oklch(1 0 0 / 12%);
+    --essay-action-shadow: 0 1px 2px oklch(0 0 0 / 30%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+    /* 语法高亮：同一套 Xcode 语法色板，深色一档（Xcode Dark）。 */
+    --syntax-plain: #faf1f3;
+    --syntax-keyword: #ff82b3;
+    --syntax-string: #ff8d7a;
+    --syntax-number: #eba800;
+    --syntax-link: #5b98e6;
+    --syntax-preprocessor: #eba800;
+    --syntax-comment: #abb3cd;
+    --syntax-attr: #00cafa;
+    --syntax-title: #26a6c1;
+    --syntax-type: #00d9b2;
+    --syntax-member: #00b89c;
+    --syntax-built-in: #d896fe;
+    --syntax-literal: #d852e6;
+    --syntax-addition: #00df75;
+    --syntax-deletion: #ff8c7f;
+}
+
+/*
+ * 控制台表面（0.40）。
+ *
+ * 控制台按「基础背景 + 抬高前景」两层组织：主空间与侧边栏共用基础背景，Card
+ * Stack 与选中项共用抬高前景。前台不套 `[data-surface="console"]`，因此下列覆盖
+ * 不作用于前台——前台仍由 `:root` / `.dark` 的原有取值决定。
+ *
+ * 在语义 token 层覆盖，而非在组件内另起一套 `console-*` 工具类：后台组件大量
+ * 使用 `bg-card`、`bg-muted`、`border-border`、`bg-sidebar` 等既有语义类；覆盖
+ * token 可一次改完，组件无需逐处记忆控制台内 card 对应颜色，组件内也不出现散写
+ * 色值。
+ *
+ * 下列 `--console-*` 为表面具名取值，随后映射到语义 token。与「尘世」主题对接
+ * 时，主题层只改上述值的来源（背景图 / 遮罩 / 导航自定义均经其换算），不直接
+ * 覆写 `--card` 等语义 token——否则同一层出现两处取值，优先顺序会成为隐式契约。
+ *
+ * 与主题注入的关系：`themeCss()` 只写 `--primary` / `--ring` / 语义色 / 圆角，
+ * 不写表面色，两条链不互相覆盖。
+ */
+[data-surface="console"] {
+    /* 基础背景：主空间与侧边栏 */
+    --console-background: #f2f2f7;
+    /* 抬高前景：Card Stack 与侧边栏选中项 */
+    --console-stack: #ffffff;
+    /* 控件填充：输入框、文本域、选择器 */
+    --console-field: #f2f2f7;
+    /* 悬停与次级填充：按钮 ghost、导航 hover、表头 */
+    --console-hover: #e8e8ed;
+    /* 分隔线与描边 */
+    --console-hairline: #e5e5ea;
+
+    --background: var(--console-background);
+    --card: var(--console-stack);
+    --sidebar: var(--console-background);
+    --sidebar-accent: var(--console-stack);
+    --muted: var(--console-hover);
+    --border: var(--console-hairline);
+    --input: var(--console-hairline);
+}
+
+/*
+ * 深色档不是把浅色压暗：基础背景取纯黑、抬高前景取 1C1C1E，两档的明度关系
+ * 与浅色一致（前景比基础亮一档）。控件填充比前景再亮一档，用来代替描边。
+ */
+.dark [data-surface="console"] {
+    --console-background: #000000;
+    --console-stack: #1c1c1e;
+    --console-field: #2c2c2e;
+    --console-hover: #2c2c2e;
+    --console-hairline: #38383a;
+
+    --background: var(--console-background);
+    --card: var(--console-stack);
+    --sidebar: var(--console-background);
+    --sidebar-accent: var(--console-stack);
+    --muted: var(--console-hover);
+    --border: var(--console-hairline);
+    --input: var(--console-hairline);
+}
+
+/*
+ * 控制台内嵌工具条表面。
+ *
+ * 照片分类 Tab、媒体库上传与批量工具条、相册顶部工具行等页面内工具条，底色取页面
+ * 基础背景（浅色 #F2F2F7、深色 #000），不取 Card 的抬高前景：工具条属于页面框架，
+ * 铺白会在页面上切出比正文更亮的横条。
+ *
+ * 分段选择器容器仍保留 `rgba(118,118,128,.12)`，本类不套到分段容器上。
+ */
+[data-surface="console"] .console-toolbar {
+    background-color: var(--background);
+    }
+
+/*
+ * Card 取消线条边框。`ring-1` 的宽度参与布局（圆角与内边距按该宽度对齐），
+ * 因此仅将颜色置空、保留 `ring-1` 宽度——移除宽度会使同一组卡片在控制台与
+ * 前台之间相差 1px。
+ *
+ * 作用域限于控制台数据区。弹层由 Portal 渲染到 body 上，不在 `[data-surface]`
+ * 之内，因此弹层内的 Card 保留边框：该边框是弹层与遮罩之间的分界。
+ */
+[data-surface="console"] [data-slot="card"] {
+    --tw-ring-color: transparent;
+}
+
+/*
+ * 输入框配套调整：Card 取消线条之后，控件无法再依靠描边从白底上区分。改为盒内
+ * 填充（iOS 分组表单做法），边框色置空、保留边框宽度。
+ *
+ * `select-trigger` 与输入框同档；弹层内选项不在此列（同上，Portal 不在作用域
+ * 内）。深色模式原有的 `dark:bg-input/30` 由本段覆盖——本条规则无 layer，
+ * 优先于 Tailwind 的 utilities 层。
+ *
+ * 列表另含四个 `data-slot`，属控制台自有输入类组件：代码编辑框、标签框、数字框、
+ * 日志包选择器。上述组件原先依靠描边从白底上区分；Card 取消线条之后统一改为同档
+ * 盒内填充，否则同一张卡内会同时出现「有线」与「无线」两种输入框。
+ */
+[data-surface="console"] [data-slot="input"],
+[data-surface="console"] [data-slot="textarea"],
+[data-surface="console"] [data-slot="select-trigger"],
+[data-surface="console"] [data-slot="code-field"],
+[data-surface="console"] [data-slot="tag-input"],
+[data-surface="console"] [data-slot="field-button"] {
+    border-color: transparent;
+    background-color: var(--console-field);
+}
+
+/*
+ * 「后台不生效」的主题（0.40：晨昏）在控制台内同时撤除色相与辉光。
+ *
+ * 判据由 `themeAppliesTo(presetId, "dashboard")` 给出（`lib/theme/presets.ts`），
+ * 布局层将结论写成 `data-console-tint="off"`；本条规则只承担视觉部分，不在组件内
+ * 散写「是否晨昏」——将来新增后台不生效的主题时，本条规则无需改动。
+ *
+ * 页面上层绘制在 `body` 上，而 `body` 是控制台的祖先，因此用 `:has()` 挑选：
+ * 控制台外壳存在于文档内时，撤除 body 的背景图。`:has()` 在旧浏览器上不匹配，
+ * 退化为「主题辉光照旧生效」——属视觉降级，不影响功能与可读性。
+ *
+ * 仅挑选 `[data-slot="card"]`，不覆盖 `.tint-surface` 全集：设置页的主题预览件同样
+ * 带有该类，其用途为「演示该主题外观」，不应一并撤除。
+ */
+:root[data-tint]:has([data-console-tint="off"]) body {
+    background-image: none;
+}
+
+[data-surface="console"][data-console-tint="off"] [data-slot="card"] {
+    background-image: none;
+}
+
+/*
+ * 调色板位置标记（0.40）。
+ *
+ * 圆环上的色相标记与三角形内的取色标记绘制在任意色相之上，必须使用与主题无关的
+ * 中性色：浅深两档均使用白色；若跟随 `--foreground`，深色主题的标记会在深色
+ * 三角形上消失。组件从上述两个变量读取颜色绘制 canvas。
+ */
+:root {
+    --picker-marker: #ffffff;
+    --picker-marker-outline: color-mix(in oklab, #000000 35%, transparent);
+}
+
+/*
+ * Scroll-driven reveal.
+ *
+ * Guarded by @supports so that browsers without `animation-timeline` leave the
+ * content fully visible — the enhancement is additive, never a prerequisite.
+ * `prefers-reduced-motion` opts out entirely.
+ */
+@keyframes reveal-in {
+    from {
+        opacity: 0;
+        transform: translateY(1rem);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+        .reveal {
+            /*
+             * 那个 `1ms` 不是时长，是给 Firefox 看的。
+             *
+             * 走滚动时间线时 `animation-duration` 会被忽略 —— 进度由滚动位置决定，
+             * 所以 Chrome 与 Safari 上写不写都一样。但 Firefox 要求 animation-duration
+             * 非零，否则整条动画不会被应用到元素上（MDN 的 scroll-driven animations
+             * 一节明确写了这一点，并建议统一写 1ms）。
+             *
+             * 这里原本没有写时长，`animation` 简写会把它设成初始值 `0s` —— 于是在
+             * Firefox 上这段入场动画是不生效的，而 Chrome 上完全正常，所以看不出来。
+             * 症状是「Firefox 里滚动入场没有动画」，不是内容不可见（`opacity: 0` 只在
+             * from 关键帧里，动画不生效反而就是最终状态）。
+             *
+             * 未在 Firefox 里实测：本机没有开启 layout.css.scroll-driven-animations
+             * 这个 flag 的 Firefox。依据是 MDN 的说明，加上「滚动时间线忽略时长」这条
+             * 意味着这个改动在另外两个引擎上是无操作的。
+             */
+            animation: reveal-in 1ms linear both;
+            animation-timeline: view();
+            animation-range: var(--reveal-range, entry 0% entry 60%);
+        }
+    }
+}
+
+/*
+ * P3 色域的纯白。
+ *
+ * 两条同名声明是有意的：认不出 `color(display-p3 …)` 的浏览器会丢弃第二条、
+ * 保留 `#fff`；支持的则用 P3 覆盖它。这是渐进增强的标准写法 —— 内联样式
+ * 对象写不了重复键，所以必须放在 CSS 里。
+ *
+ * P3 的白比 sRGB 的 `#fff` 更亮，配半透明黑玻璃正需要这种"提起来"的观感。
+ */
+@utility text-p3-white {
+  color: #fff;
+  color: color(display-p3 1 1 1);
+}
+
+/*
+ * 压在图片上的文字颜色。
+ *
+ * 不走 `text-white` / `text-white/80`，而是把色值直接写在这里。原因是那两种写法在
+ * Tailwind 里会生成 `color-mix(in oklab, var(--color-white) 80%, transparent)` 这样
+ * 一条声明 —— 一旦 `--color-white` 在某个上下文里没解析出来，color-mix 整条失效，颜色
+ * 会**回退成继承值**（浅色主题下就是近黑）。压在照片上的白字变成黑色，是最难排查的
+ * 一类问题：组件没错、类名也在，只是颜色悄悄换了个人。
+ *
+ * 海报与横幅上的文字必须与主题（明暗）无关，这一点与 `text-p3-white` 是同一条理由。
+ */
+@utility text-poster {
+  color: #fff;
+  color: color(display-p3 1 1 1);
+}
+
+/*
+ * 跳过屏幕外内容的渲染，但把高度留住。
+ *
+ * 与 `components/perf/lazy.tsx` 的 `Deferred` 配套 —— 那里解释了它和 `Lazy` 的
+ * 分工。要点只有一条：`contain-intrinsic-size` **不能省**。不写的话，屏幕外那块
+ * 的高度算作 0，滚动条长度、锚点位置、以及旁边 `Lazy` 的判据全都按错的高度算，
+ * 滚到那里时页面会猛地跳一下。
+ */
+/*
+ * 换页时，正文按块自上而下浮现。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ *  它为什么是纯 CSS
+ * ══════════════════════════════════════════════════════════════════════════
+ * 编排是「第几块、晚多少」这一件事，而那件事 `nth-child` 就能算 —— 不需要给每一个
+ * 块挂一个 motion 元素，也就不需要页面为此改任何一行。触发时机由外面那一层管：
+ * `components/perf/page-enter.tsx` 拿路径当 key，路径没变就不重挂载，动画自然不重跑。
+ *
+ * ⚠️ 动的是 `translate` 而不是 `transform`，与全站一致（Tailwind v4 的
+ * `translate-y-*` 编译成的也是这个独立属性）。
+ *
+ * ⚠️ 只给前几块错峰，之后的块共用同一档。一页里块数是不定的，`nth-child` 写到二十
+ * 既难看又没意义 —— 人眼分辨不出第 12 块与第 15 块差了 120 毫秒。
+ */
+/*
+ * ⚠️ 填充模式是 `backwards`，**不是 `both`**。
+ *
+ * 这一个字的差别造成过一个很难查的故障：灯箱（`position: fixed`）在相册页里
+ * 两边露出白边，看起来像被谁的容器裁了一刀。
+ *
+ * 成因：`both` 会让动画结束之后**继续保留最后一帧**，而那一帧里带着
+ * `translate: 0 0`。`translate` 与 `transform` 是等价的 —— 一个非 `none` 的
+ * 变换会让那个元素成为**它内部所有 `fixed` 后代的包含块**。于是灯箱的
+ * `inset-0` 不再是视口，而是这一页内容那个盒子（版心加内边距），两边就空了。
+ *
+ * 而这里其实根本不需要保留：最后一帧（不透明、位移为零）与元素的正常样式
+ * **完全一样**。改成 `backwards` 之后，动画一结束那一帧就撤掉，视觉上没有任何
+ * 分别，而那个包含块也没了。
+ *
+ * 📌 判据：**进场动画动的是 `translate` 或 `transform` 时，绝不能用 `both`。**
+ * 页面里任何一个 `position: fixed` 的东西（灯箱、弹窗、提示）都会跟着受影响，
+ * 而症状离原因非常远 —— 看到的是「某个浮层被裁了」，想不到是几屏之外的一个
+ * 动画填充模式。
+ */
+.page-enter > * {
+  animation: page-block-in var(--duration-slow) var(--ease-entrance) backwards;
+  }
+
+.page-enter > :nth-child(2) {
+  animation-delay: 40ms;
+  }
+.page-enter > :nth-child(3) {
+  animation-delay: 80ms;
+  }
+.page-enter > :nth-child(4) {
+  animation-delay: 120ms;
+  }
+.page-enter > :nth-child(5) {
+  animation-delay: 160ms;
+  }
+.page-enter > :nth-child(n + 6) {
+  animation-delay: 200ms;
+  }
+
+/*
+ * ══════════════════════════════════════════════════════════════════════════
+ *  加载：三种动画样式、进度条、一句一言 —— 都由 `<html>` 上的属性挑
+ * ══════════════════════════════════════════════════════════════════════════
+ * 组件把三份样式与两份一言**全都渲染出来**，谁露面在这里决定。
+ *
+ * 理由与骨架屏那一条同源：加载动画出现在**水合之前**，那时在组件里读设置会得到
+ * 两个来源，而两个来源迟早不一致。挂在 `<html>` 上由 CSS 一次决定，组件本身
+ * 不认识设置，也就没得可错。
+ */
+/*
+ * ⚠️ 选择器不写 `html` 前缀。
+ *
+ * 写成 `html[data-loader="radar"] …` 的话，预览里那个**强制指定了别的样式**的
+ * 动画会被外面那一条也命中 —— 于是预览里两种样式同时显示，看起来像渲染坏了。
+ * 不写前缀之后，规则匹配的是**离它最近的那个 `[data-loader]` 祖先**，
+ * 而预览自己就带着一个，于是它能盖过页面那一个。
+ *
+ * 最外层那个 `.loader-style` 的兜底仍然是「全都不显示」，所以没有 `[data-loader]`
+ * 祖先时（单独渲染这个组件）是一片空白而不是三种叠在一起。
+ */
+/*
+ * 加载动画那两个颜色。
+ *
+ * 走自定义属性而不是在组件里写死 `primary`：品牌色那一档是**一个开关**，
+ * 而开关要落到两个颜色上（实心与淡色）。在组件里判的话，那个判断会散在
+ * 三处动画模板里；写在这里，组件只管用，开关只管换。
+ *
+ * ⚠️ 淡色用 `color-mix` 而不是 `bg-primary/40` 那种透明度语法：后者在
+ * 自定义属性上是算不出来的。
+ */
+:root {
+  --loader-accent: var(--primary);
+  --loader-accent-soft: color-mix(in oklab, var(--primary) 40%, transparent);
+  }
+
+html[data-loading-brand="off"] {
+  --loader-accent: var(--foreground);
+  --loader-accent-soft: color-mix(in oklab, var(--foreground) 35%, transparent);
+  }
+
+/*
+ * 那一层辉光。
+ *
+ * ⚠️ 强度用 `opacity`，不用把百分比算进颜色里。
+ *
+ * `color-mix(... calc(var(--x) * 1%) ...)` 那种写法在浏览器里支持得参差，
+ * 而 `opacity` 收的是一个纯数，`calc(5 / 100)` 这种算式走到哪儿都成立。
+ * 于是设置里存的是一个不带单位的数，用起来只除一百。
+ *
+ * 起始值是 5%。原先写死 13%，站主说太亮 —— 压到 5 是把它砍掉六成多。
+ */
+/*
+ * 链接卡片的占位。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ *  ⚠️ 它刻意**不叫** `animate-pulse`
+ * ══════════════════════════════════════════════════════════════════════════
+ * 「外观 → 高级显示效果 → 骨架屏」那个开关是按类名匹配的
+ * （`html[data-skeleton="off"] .animate-pulse`）。用那个类名的话，站主一关，
+ * 正文里这一块就整个空掉。
+ *
+ * 而这一块**不是加载指示，是内容占位**：卡片的内容来自外站、一定会到，它缺的只是
+ * 那几百毫秒。站主关掉骨架屏的意思是「别给我看那些预演的假方块」，不是「让正文
+ * 这一段空着」。
+ *
+ * 所以它有自己的动画，与那个开关无关。
+ */
+@keyframes link-card-placeholder {
+  0%,
+  100% {
+    opacity: 0.5;
+    }
+  50% {
+    opacity: 0.22;
+    }
+  }
+
+.link-card-placeholder {
+  animation: link-card-placeholder 1.6s ease-in-out infinite;
+  }
+
+/* 开了「减少动态效果」时停住，但仍然占着位置。 */
+@media (prefers-reduced-motion: reduce) {
+  .link-card-placeholder {
+    animation: none;
+    opacity: 0.35;
+    }
+  }
+
+.loader-glow {
+  opacity: calc(var(--loading-glow, 5) / 100);
+  }
+
+[data-loader] .loader-style {
+  display: none;
+  }
+
+[data-loader="radar"] .loader-style[data-kind="radar"],
+[data-loader="ring"] .loader-style[data-kind="ring"],
+[data-loader="ios"] .loader-style[data-kind="ios"] {
+  display: contents;
+  }
+
+/* 关掉进度条就整条撤掉，不留一条空槽。 */
+html[data-loading-bar="off"] [data-slot="loading-bar"] {
+  display: none;
+  }
+
+/*
+ * 一言开与关是**换一句**，不是留白。
+ *
+ * ⚠️ 关掉时那一行字仍然在：加载态里它是画面配重的一部分 —— 只有一枚圆点和一条
+ * 进度条的话，下半屏是空的，整块看上去像没画完。
+ */
+html[data-loading-quote="on"] [data-slot="loading-quote-default"],
+html[data-loading-quote="off"] [data-slot="loading-quote-random"] {
+  display: none;
+  }
+
+/*
+ * 退场中的旧内容：透明、且不接受指针与焦点。
+ *
+ * 那是**点击**那一瞬间开始的 —— App Router 换掉孩子的时机比我们知道的更早，
+ * 等「路径变了」再动手，旧内容已经不在了。所以这一条盯的是点击，理由写在
+ * `components/perf/page-enter.tsx` 里。
+ *
+ * ⚠️ 只动 `opacity` 与 `visibility`，**不动高度、也不动位移**。
+ *
+ * 高度是这里最要紧的：旧内容一塌，底下的页脚就当场窜上来，那比不做退场还难看。
+ * 它只是透明了，盒子照旧占着位置，等新内容渲染出来再接手高度。
+ * 位移则是会和里面那条按块浮现的动画打架，两组数各算各的，看起来是一顿一顿的。
+ *
+ * `visibility` 与 `pointer-events` 在 JS 那侧还有一层 `inert` 兜着，
+ * 这里留着是因为 `inert` 在老 Safari 上不认。
+ */
+.page-enter[data-pending] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  }
+
+/* 开了「减少动态效果」时不淡出：直接换，比慢慢糊掉更清爽。 */
+@media (prefers-reduced-motion: reduce) {
+  .page-enter[data-pending] {
+    transition: none;
+    }
+  }
+
+@keyframes page-block-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    /*
+      ⚠️ 收在 `none`，**不是 `0 0`**。
+
+      两者看起来是一回事，差别在动画结束之后：`0 0` 仍然是一个非 `none` 的变换，
+      而**任何非 `none` 的变换都会让这个元素成为它内部 `fixed` 后代的包含块**。
+      `translate` 与 `transform` 在这件事上是等价的。
+
+      `components/reveal.tsx` 那条既有动画收的就是 `none`，所以它从来没出过这个
+      问题；这里照抄那一条约定，是为了将来谁把填充模式改回 `both` 也不会踩同一个坑。
+
+      症状离原因极远：看到的是「相册的灯箱两边露出白边」，而根因在几屏之外的一个
+      关键帧上。
+    */
+    opacity: 1;
+    translate: none;
+  }
+}
+
+/*
+ * 开了「减少动态效果」时**不要位移、也不要错峰**：一起浮现就够了。
+ * 留着错峰的话，页面会一片一片地慢慢长出来，那对这类用户是更慢的等待。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .page-enter > * {
+    animation-name: page-block-fade;
+    animation-delay: 0ms !important;
+    }
+  }
+
+@keyframes page-block-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@utility content-visibility-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--deferred-height, 400px);
+  }
+
+@utility text-poster-muted {
+  color: rgb(255 255 255 / 80%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  /*
+   * `clip` rather than `hidden`: it prevents a stray wide child from causing
+   * horizontal scroll without creating a scroll container, so `position:
+   * sticky` on the header keeps working.
+   */
+  html {
+    overflow-x: clip;
+    }
+  /*
+   * 色相要能**渐变**，所以它必须是一个注册过的自定义属性。
+   *
+   * 没注册的话，`--tint-hue` 对浏览器只是一串字符，`transition` 无从插值 ——
+   * 换色会是硬切。注册成 `<number>` 之后它就是一个真正可动画的数。
+   *
+   * ⚠️ `inherits: true` 必须写：卡片自己也会设这个变量（友链卡片用的是它自己
+   * 那个颜色），继承断了那些卡片会退回初始值。
+   */
+  @property --tint-hue {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 200;
+    }
+  /*
+   * ⚠️ 过渡挂在 `html` 上 —— 也就是**设这个变量的那一层**。
+   *
+   * 写在用到它的元素上是不行的：过渡比较的是同一个元素上前后的值，而变量是在
+   * 祖先身上换的。
+   */
+  html {
+    transition: --tint-hue var(--duration-slower) var(--ease-standard);
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    }
+  :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--app-font-heading);
+    }
+}
+
+/*
+ * ── 高级显示效果的两个开关 ──────────────────────────────────────────────
+ *
+ * 状态写在 <html> 的 data 属性上，见 app/layout.tsx。用属性而不是加类名，是因为
+ * 这两项和明暗主题正交 —— `.dark` 已经被主题占用了，混在同一套类名里会让
+ * 「深色 + 关模糊」这种组合无处安放。
+ */
+
+/*
+ * 关闭半透明模糊。
+ *
+ * 只去掉 `backdrop-filter` 是不够的：半透明底色还在，页头会变成一块透光的
+ * 玻璃，底下的正文直接穿上来，比开着模糊更难读。所以带了模糊的元素要同时把
+ * 底色换成不透明的同名 token。
+ *
+ * 选择器同时要求 `backdrop-blur` 和半透明底色，不是图省事 —— 只按
+ * `[class*="bg-background/"]` 匹配的话，`hover:bg-muted/60` 这种带变体前缀的
+ * 类名也会被 substring 命中，于是侧边栏每一项都会常驻一块灰底。
+ *
+ * `!important` 在这里确有必要：要压过的正是工具类本身。
+ */
+html[data-blur="off"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  }
+html[data-blur="off"] [class*="backdrop-blur"][class*="bg-background/"] {
+  background-color: var(--background) !important;
+  }
+html[data-blur="off"] [class*="backdrop-blur"][class*="bg-card/"] {
+  background-color: var(--card) !important;
+  }
+html[data-blur="off"] [class*="backdrop-blur"][class*="bg-popover/"] {
+  background-color: var(--popover) !important;
+  }
+/*
+ * 同一个元素同时带 `bg-background/70` 与 `dark:bg-card/70` 时，按主题分一次支。
+ *
+ * 上面几条都会命中，因为子串匹配不看变体前缀：浅色下 `dark:bg-card/70` 对应的工具类
+ * 根本不存在，可该子串仍然留在 class 字符串里，照样被 `[class*="bg-card/"]` 抓到。
+ * 不分支的话，一关毛玻璃就在浅色下也用了 `--card`（白底贴在浅灰页面上）。
+ *
+ * 页头不再使用该写法：底色改成按 data-nav-surface 取 token（见下面一节），回退由
+ * 新规则自己管。留下的两条是给将来同时写上述两个类的元素兜底。
+ */
+html[data-blur="off"] [class*="backdrop-blur"][class*="dark:bg-card/"] {
+  background-color: var(--background) !important;
+  }
+.dark html[data-blur="off"] [class*="backdrop-blur"][class*="dark:bg-card/"] {
+  background-color: var(--card) !important;
+  }
+
+/*
+ * 菜单栏底色：顶部与吸住两个状态，随滚动位置连续过渡。
+ *
+ * 为什么底色不再写成工具类：取值有两个，取哪一个由滚动位置决定。bg-background/70
+ * 配 dark:bg-card/70 只能表达一个固定值，两个状态就得在两条类名分支之间硬切。
+ *
+ * 没有写进 @layer，所以能压住 @layer utilities 里的工具类 —— 页头的类名串里因此
+ * 不再需要任何 bg-*。
+ *
+ * 两个取值定义在本规则里，不定义在 :root。写在 :root 的话，var(--background) 会在
+ * :root 一层就替换成具体颜色，继承下来的是一个算好的值；而后台有一格浅色预览在元素
+ * 内部覆写 --background 与 --card（见 [data-preview-tone="light"]），届时取到的
+ * 仍是深色。判据与浅色预览一节写的是同一条：自定义属性在声明处替换，不在使用处。
+ *
+ * 浅色下两个取值都落在纯白上，读起来没有切换；深色下顶部取 transparent、吸住后取
+ * --card（比页底亮一档），正是管理员要的切换。顶部取 transparent 而不取
+ * --background，是因为主题辉光铺在 body 的 background-image 上、锚在视口左上角，
+ * 菜单栏正好压住辉光最强的一段，填成不透明底色会在分割线处留下一条横向色阶。
+ *
+ * 降级方向：基础态取顶部态，与「有滚动时间线时的滚动位置 0」同色。
+ *
+ * 起初写的是吸住态，图的是「没有滚动时间线的浏览器也有一条压得住正文的横栏」。该
+ * 理由只在横栏压着正文时成立，而为此赔进了更常见的一种处境：深色模式下，支持滚动
+ * 时间线的浏览器在页面顶部看到的是一块深灰，与页底对不上，而滚动位置 0 恰恰是读者
+ * 停留最久的一处。
+ *
+ * 两个方向都要，所以拆成两份：基础态取顶部态；没有滚动时间线的浏览器上横栏不会
+ * 渐变，仍在 `@supports not` 里给一份取值 —— 换的是不透明的 `--background`，不是
+ * 退回吸住态。横栏压着正文，确实需要底色；而吸住态的深灰会把「回到顶部与页底连成
+ * 一片」整个取消掉，代价大于所解决的可读性问题。取值与判据同 `html[data-blur="off"]`。
+ *
+ * 底色规则同时选中 [data-nav-sub]：二级导航栏与一级菜单栏用同一对 token，各自跑
+ * 同名的 nav-surface-shift。但规则必须分开写，不能让二级导航栏兼带
+ * data-nav-surface：两个属性同时命中一个元素时，两条 animation-name 同权重相撞，
+ * 胜负只取决于书写顺序，二级导航栏的底色动画会被分割线动画整条顶掉，表现为
+ * 「顶部时是深灰」。
+ *
+ * 全程用长写，不写 animation 简写：简写会把 animation-timeline 重置回 auto，而两者
+ * 同处一个声明块时，胜负取决于书写顺序，只改动 CSS 顺序就会失效。
+ */
+[data-nav-surface],
+[data-nav-sub] {
+  --nav-surface-top: color-mix(in oklab, var(--background) 70%, transparent);
+  --nav-surface-pinned: color-mix(in oklab, var(--card) 70%, transparent);
+  background-color: var(--nav-surface-top);
+  }
+.dark [data-nav-surface],
+.dark [data-nav-sub] {
+  --nav-surface-top: transparent;
+  }
+
+@keyframes nav-surface-shift {
+  from {
+    background-color: var(--nav-surface-top);
+    }
+  to {
+    background-color: var(--nav-surface-pinned);
+    }
+  }
+
+/*
+ * 二级导航的分割线：顶部时只有版心宽的一条，吸住之后拉通整屏。
+ *
+ * 两个元素各动画一个颜色，方向相反：外层从透明到 `--border`（吸住时长出来），内层
+ * 从 `--border` 到透明（吸住时让位）。两边都常驻 1px 的边框、只动颜色，因为删掉边框
+ * 会让整条横栏的高度差 1px —— 吸住时页面会跳一下。
+ *
+ * 基础态与底色同源，都取顶部态（外层透明、内层是版心宽的一条线）。
+ */
+[data-nav-sub] {
+  border-bottom: 1px solid transparent;
+  }
+[data-nav-sub-line] {
+  border-bottom: 1px solid var(--border);
+  }
+
+/*
+ * 非 WebKit：底色与分割线由「滚动阈值 + 过渡」完成
+ *
+ * 判据与来历写在 `lib/browser-engine.ts` 与 `components/site/nav-pin-watcher.tsx`：
+ * 滚动时间线在 Chrome 上出过「算得对、画不对」的故障，于是 WebKit 保留时间线，
+ * 其余引擎改走过渡一支。
+ *
+ * `data-nav-pinned` 由 `NavPinWatcher` 在跨过阈值时写到 `<html>` 上，一次滚动只写
+ * 一次。基础态即顶部态，与 WebKit 一支同源，两边在页面顶部看起来完全一样。
+ *
+ * 过渡只写 `background-color` 与 `border-bottom-color`，不要用 `transition` 简写。
+ * 简写会把 `transition-property` 重置成 `all`，而 `auto-hide` 一档的收起与放出靠的是
+ * 位移，属性变成 `all` 会让元素在整段动画期间被迫重算样式，表现为滑动发涩。位移用的
+ * 是独立的 `translate` 属性，与上面两个颜色属性互不干涉。
+ */
+html:not([data-engine="webkit"]) [data-nav-surface] {
+  transition-property: background-color;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-standard);
+  }
+html:not([data-engine="webkit"]) [data-nav-sub] {
+  transition-property: background-color, border-bottom-color;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-standard);
+  }
+html:not([data-engine="webkit"]) [data-nav-sub-line] {
+  transition-property: border-bottom-color;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-standard);
+  }
+
+html[data-nav-pinned]:not([data-engine="webkit"]) [data-nav-surface],
+html[data-nav-pinned]:not([data-engine="webkit"]) [data-nav-sub] {
+  background-color: var(--nav-surface-pinned);
+  }
+html[data-nav-pinned]:not([data-engine="webkit"]) [data-nav-sub] {
+  border-bottom-color: var(--border);
+  }
+html[data-nav-pinned]:not([data-engine="webkit"]) [data-nav-sub-line] {
+  border-bottom-color: transparent;
+  }
+
+/*
+ * 减弱动态效果时不做过渡，两档直接切换。
+ *
+ * 与 WebKit 一支的处理不同，WebKit 侧是整段动画不跑。此处颜色仍随滚动位置变，只是
+ * 不要中间的渐变过程：底色停在某一档上不动，等于把页面顶部与滚动之后的外观各锁死
+ * 一次，两处都不是读者要的。
+ */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-engine="webkit"]) [data-nav-surface],
+  html:not([data-engine="webkit"]) [data-nav-sub],
+  html:not([data-engine="webkit"]) [data-nav-sub-line] {
+    transition-duration: 0s;
+    }
+  }
+
+@keyframes nav-sub-outer-line {
+  from {
+    border-bottom-color: transparent;
+    }
+  to {
+    border-bottom-color: var(--border);
+    }
+  }
+@keyframes nav-sub-inner-line {
+  from {
+    border-bottom-color: var(--border);
+    }
+  to {
+    border-bottom-color: transparent;
+    }
+  }
+
+/*
+ * 关闭毛玻璃时，两个 token 都换成不透明的一档。
+ *
+ * 一条规则同时管深浅两个主题：原先四条按类名子串匹配的规则对页头不再命中（页头
+ * 的类名串里没有 `bg-background/` 了），而本条规则把回退直接写在元素自己的 token 上，
+ * 权重也压得住 `.dark` 继承下来的取值。
+ */
+html[data-blur="off"] [data-nav-surface],
+html[data-blur="off"] [data-nav-sub] {
+  --nav-surface-top: var(--background);
+  --nav-surface-pinned: var(--card);
+  }
+
+@supports (animation-timeline: scroll()) {
+  /*
+    本段不套 `prefers-reduced-motion: no-preference`，与下面的 view() 组刻意不同。
+
+    滚动时间线的动画没有时长，是滚动位置的直接映射，不产生位移也不产生缩放。减弱
+    动态效果要减掉的是上述两类。给本段套上动效偏好，结果是底色永远停在吸住态：读者
+    回到页面顶部，也看不到横栏与页底连成一片，切换页面后的初态同样是深灰。一处偏好
+    设置把一个静态外观换成了另一个静态外观，谈不上照顾。
+
+    真正的降级只留给不支持滚动时间线的浏览器，见下面的 `@supports not` 段。
+  */
+  html[data-engine="webkit"] [data-nav-surface] {
+    animation-name: nav-surface-shift;
+    animation-duration: 1ms;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll();
+    animation-range: 0 96px;
+    }
+  /*
+    二级导航栏同一个元素上跑两条：一条换底色，一条长出外框线。两条的量都很短且
+    互不相干，所以用逗号并列，不要拆成两层元素 —— 拆了就得复制一份定位与底色。
+  */
+  html[data-engine="webkit"] [data-nav-sub] {
+    animation-name: nav-surface-shift, nav-sub-outer-line;
+    animation-duration: 1ms, 1ms;
+    animation-timing-function: linear, linear;
+    animation-fill-mode: both, both;
+    animation-timeline: scroll(), scroll();
+    animation-range: 0 96px, 0 96px;
+    }
+  html[data-engine="webkit"] [data-nav-sub-line] {
+    animation-name: nav-sub-inner-line;
+    animation-duration: 1ms;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll();
+    animation-range: 0 96px;
+    }
+  }
+
+/*
+ * 没有滚动时间线的浏览器：停在顶部态，但取不透明的一档。
+ *
+ * 为什么不套动效偏好，见上面的说明。为什么要在该档另取一次值：基础态写的
+ * `--nav-surface-top` 在深色下是 transparent，用意是让页头透出 body 的辉光、与页底
+ * 连成一片。没有滚动时间线时页头不渐变，若仍取 transparent，横栏吸住之后正文会从
+ * 横栏下面穿过去。换成不透明的 `--background`，颜色仍与页底一致，又压得住内容。
+ *
+ * 与 `html[data-blur="off"]` 取自同一个值，判据也相同。分割线不必另写：基础态已经是
+ * 顶部态（外层透明、内层是版心宽的一条），与不透明的底色不冲突。
+ */
+@supports not (animation-timeline: scroll()) {
+  html[data-engine="webkit"] [data-nav-surface],
+  html[data-engine="webkit"] [data-nav-sub] {
+    --nav-surface-top: var(--background);
+    }
+  }
+
+/*
+ * 正文与页面标题的字族档位，由二级导航上的选择器写进 html 的属性。
+ *
+ * 只对带 reading-font 类的元素生效：正文容器。页面标题、提示区、评论区、版权声明区
+ * 不带该类，因此不跟着变 —— 标题不跟着换是有意的，管理员 2026-09-19 明确。
+ *
+ * 「默认」一档没有规则 —— 不匹配任何一条，字体照旧从 html 继承下来。
+ */
+html[data-reading-font="songti"] .reading-font {
+  font-family: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", serif;
+  }
+html[data-reading-font="kaiti"] .reading-font {
+  font-family: 'Kaiti SC', 'KaiTi', 'Noto Serif CJK SC', serif;
+  }
+html[data-reading-font="mono"] .reading-font {
+  font-family: var(--app-font-mono);
+  }
+
+/*
+ * 代码与公式不跟着走。
+ *
+ * 宋体档若落到代码块上，等宽对齐会散掉；公式的排版由 KaTeX 自己的字体表决定。
+ * 两处都不该被一次阅读偏好改掉。
+ *
+ * 内联代码与代码块多数自带 font-mono 工具类，此处再写一遍是给没带的少数位置兜底 ——
+ * 声明在元素上，权重高过继承下来的字族。
+ */
+html[data-reading-font] .reading-font :is(pre, code, kbd, samp) {
+  font-family: var(--app-font-mono);
+  }
+
+/*
+ * 深浅色切换的过渡。
+ *
+ * 走浏览器原生的视图过渡（见 lib/view-transition.ts）：拍下切换前后的两张快照再交叉
+ * 淡化，中途不会出现一块近黑的幕布。默认的两条动画是 250ms 的淡出淡入，时长与缓动换成
+ * 动效 token，与全站其余过渡同一手感。
+ *
+ * 用 html[data-vt] 收作用域：属性只在一次视图过渡期间存在（见上面的文件），所以本组规则
+ * 不会波及别处将来加的视图过渡。
+ */
+html[data-vt]::view-transition-old(root),
+html[data-vt]::view-transition-new(root) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-standard);
+  }
+
+/*
+ * 视图过渡期间把快照底色钉在页面背景上。
+ *
+ * 一言瀑布流的卡片带 `backdrop-filter` 与径向渐变，快照边缘若取到透明像素，
+ * 交叉淡化时会从缝里露出默认白/黑 —— 表现为切换瞬间闪一下。显式给两层快照铺上
+ * 同一个 `--background`，过渡期间只有颜色一次变化。
+ */
+html[data-vt]::view-transition-old(root),
+html[data-vt]::view-transition-new(root) {
+  background-color: var(--background);
+  }
+
+/*
+ * 「圆角」档位下的按钮与选项。
+ *
+ * 只让按钮和可点选项变成完全圆角，而不是全站：卡片和输入框拉成胶囊形会显得
+ * 很怪，而这一档想要的观感恰恰是「按钮圆起来」。`--radius` 本身仍是一个有限值
+ * （见 lib/settings/theme.ts 的 RADIUS_LEVELS），用来撑起其余组件的圆角。
+ *
+ * 选择器要压过组件自己的 `rounded-lg` 之类，所以带上 html 与属性前缀
+ * （特异性 0-1-2 对 0-1-0）。
+ */
+html[data-radius="pill"] button,
+html[data-radius="pill"] [role="button"],
+html[data-radius="pill"] [role="menuitem"],
+html[data-radius="pill"] [role="option"],
+html[data-radius="pill"] [data-slot="select-trigger"] {
+  border-radius: 9999px;
+  }
+
+/*
+ * 直角那一档：一言右侧那枚轮换按钮跟着变方。
+ *
+ * 它平时是一个**固定的圆**（`rounded-full`，与圆角档位无关 —— 一枚小圆钮在
+ * 任何一档下都是对的），唯独「直角」这一档要跟着走。不特判的话，站主把全站
+ * 拉成直角，页面上会剩下这一个小圆点，看起来像漏改的。
+ */
+html[data-radius="square"] [data-slot="live-text-swap"] {
+  border-radius: 0;
+  }
+
+/*
+ * 主题设置页里那一格「浅色」预览。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ *  为什么它要自己写死那几个值
+ * ══════════════════════════════════════════════════════════════════════════
+ * 深色模式下，浅色那一格原先显示的是**深色的底**：它用的是 `bg-background`
+ * 这类页面 token，而 `<html>` 上有 `.dark`，于是整页翻成深色时这一格也跟着翻 ——
+ * 两格预览看起来一样，这一页也就失去了意义（站主 2026-09-15 报的）。
+ *
+ * ⚠️ **不能靠 `var()` 去取「浅色的那一份」**：自定义属性是**用到时才替换**的，
+ * 在深色页面里再包一层 `var(--background)` 取到的仍然是深色值。要真正还原浅色，
+ * 只能把值重新写一遍。
+ *
+ * 📌 这几个值与 `:root` 那一段**是同一份**（`--background` / `--foreground` /
+ * `--card` / `--border` / `--muted-foreground`）。改 `:root` 里那几个浅色值时，
+ * 这里要跟着改 —— 这是这一处唯一的维护负担，所以只挑预览件真正用到的那几个，
+ * 而不是把整块 token 复制过来。
+ */
+[data-preview-tone="light"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --border: oklch(0.922 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  }
+
+/*
+ * 关闭骨架屏。
+ *
+ * 用 `opacity: 0` 而不是 `display: none`：占位的空间仍然留着，内容到位时不会
+ * 有一下跳动。视觉上就是一块空白，这正是关掉骨架屏想要的样子。
+ */
+html[data-skeleton="off"] .animate-pulse {
+  animation: none !important;
+  opacity: 0 !important;
+  }
+
+/*
+ * 关掉骨架屏时，把兜底的转圈放出来。
+ *
+ * 站主要的不是「一片空白」，是**降级**（2026-09-15）：骨架块透明之后仍在原位占着
+ * 空间，转圈绝对定位铺在那一块上，所以它落在正确的中心。
+ *
+ * ⚠️ 反过来那一档（开着骨架屏时藏起转圈）不写在这里，而是写在组件的类名上
+ * （`hidden`）—— 默认藏、按需放，比两边各写一条更不容易漏。
+ * ⚠️ `display` 不能写成 `block`：这一层要用 `place-items` 居中，
+ * 那要求它是 grid。
+ */
+html[data-skeleton="off"] [data-slot="skeleton-spinner"] {
+  display: grid;
+  }
+
+/*
+ * 骨架屏 → 内容的过渡遮罩。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ *  它解决的是「骨架屏一闪而过」
+ * ══════════════════════════════════════════════════════════════════════════
+ * `loading.tsx` 那张骨架屏活着多久，由**服务端查库花多久**决定。本地查库往往只要
+ * 十几毫秒 —— 于是骨架屏一闪，读起来像页面抖了一下，比没有它更糟。
+ *
+ * 站主定的规矩是「至少保持 0.1 秒，然后渐变为内容」。所以内容那一侧自己带一层遮罩：
+ * 它在**内容存在的那一刻**就已经盖在上面（`absolute inset-0`），保持 100 毫秒不透明，
+ * 再用 300 毫秒淡出。
+ *
+ * ── 为什么必须是纯 CSS，不能是客户端状态 ────────────────────────────────
+ * 「让内容晚 100 毫秒出现」这件事，两种客户端写法都是错的：
+ *
+ *   先渲染内容、再把它藏起来   → 内容闪一下再被盖住，比原来的闪烁更糟
+ *   初始就渲染成隐藏           → 没跑 JS 的浏览器上整页是**空白**的
+ *
+ * 而这层遮罩是从 t=0 就存在的、内容是照常渲染的，只是被盖住了 100 毫秒 ——
+ * 不需要判「数据到得多快」，也不需要任何状态。
+ *
+ * ── 关掉骨架屏时它整个不渲染 ────────────────────────────────────────────
+ * 注意是 `display: none` 而不是让里面的方块透明：遮罩自己带着背景色，留着它会白白
+ * 挡住内容 100 毫秒，而那种「设置关了但还是慢」最难查。
+ */
+@keyframes skeleton-veil-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.skeleton-veil {
+  /*
+    ⚠️ 缓动必须写成 `var(--ease-exit)`，不能写成 `ease-exit`。
+
+    这里是原生 CSS，不是 Tailwind 的类名位置。`@theme` 里的 `--ease-*` 会生成
+    `ease-exit` 这样的**工具类**，但 `ease-exit` 本身不是 CSS 的 `<easing-function>`
+    取值 —— 写进简写里，浏览器会把**整条 animation 声明判为无效并丢弃**。
+
+    症状：遮罩停在 opacity 1，一直盖着内容，页面看起来「卡在骨架屏」。
+    而 typecheck / lint / build 全绿，浏览器也不报错 —— 完全静默。
+    （2026-09-14 由 41dd534 引入，原先写的是合法的 `ease-out`。）
+  */
+  animation: skeleton-veil-out var(--duration-slow) var(--ease-exit)
+    var(--duration-instant) forwards;
+}
+
+html[data-skeleton="off"] [data-slot="skeleton-veil"] {
+  display: none;
+  }
+
+/* -------------------------------------------------------------------------- */
+/* 评论头像                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 昵称首字头像（通讯录那种）。
+ *
+ * ── 为什么色相是内联变量，而亮度与彩度在这里 ──────────────────────────────
+ * 「这个人是什么颜色」是**数据**：它由昵称哈希算出来，只能由组件写进 `--avatar-hue`。
+ * 「这个色相在浅色与深色模式下各配多少亮度与彩度」是**设计**，属于样式表。分开之后，
+ * 调整配色的地方是这里，组件一行都不用动。
+ *
+ * ── 亮度与彩度不交给色相自己决定 ────────────────────────────────────────
+ * 色相环上黄色与蓝色的感知亮度差得很远，统一取一个值会让黄色那批头像在浅色背景上糊掉。
+ * 所以浅色模式压暗、深色模式提亮，各自取一组固定值 —— 二十几个色相里没有一个会读不清。
+ *
+ * ── 为什么评论区要带颜色，而顶栏那个头像不带 ──────────────────────────────
+ * 顶栏只有一个头像（你自己），颜色在那里不承担任何信息。评论区一屏可能有十几个人，
+ * 颜色是**认出「这条和上一条是同一个人」最快的线索** —— 那是通讯录给每个联系人一种
+ * 颜色的同一个理由。
+ */
+.comment-avatar {
+  background: oklch(0.93 0.05 var(--avatar-hue, 250));
+  color: oklch(0.42 0.1 var(--avatar-hue, 250));
+}
+
+.dark .comment-avatar {
+  background: oklch(0.34 0.055 var(--avatar-hue, 250));
+  color: oklch(0.86 0.08 var(--avatar-hue, 250));
+}
+
+/* -------------------------------------------------------------------------- */
+/* 滑动条                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 自绘的 range。
+ *
+ * 不用 `accent-color`：它只能给浏览器原生那套外观上色，控制不了滑块的形状、尺寸与
+ * 阴影 —— 而这几样正是「像不像 iOS」的全部内容。代价是要同时接管 WebKit 与 Gecko
+ * 两套伪元素，它们的名字与语法都不完全一样。
+ *
+ * 已走过的部分：WebKit 至今没有一个可用的 `::-webkit-slider-progress`，唯一可靠的办法
+ * 是把轨道画成一条两段色的渐变，分界点由 `--slider-fill` 给出 —— 那个百分比由
+ * `components/ui/slider.tsx` 按当前值算好写在行内样式里。Firefox 有
+ * `::-moz-range-progress`，用它比渐变准确，所以那边不走渐变。
+ *
+ * 轨道与滑块一律全圆角（9999px），**不跟随「组件圆角」设置**：一条轨道本质上是一根
+ * 管子，方形管子在哪个设计体系里都不成立。
+ *
+ * 颜色：已走过的部分是 `--primary`（跟随品牌色），滑块恒白 —— 与开关是同一套分工，
+ * 见 `ui/slider.tsx` 开头的说明。
+ */
+/*
+ * 填充条的位置。**注册成 `<percentage>` 才有过渡可言。**
+ *
+ * 未注册的自定义属性在浏览器眼里只是一个「令牌」：它能被替换，但没有中间值，
+ * 所以 `transition` 对它无效。而填充本身是一条 `linear-gradient` 的两个停靠点，
+ * 停靠点也不能插值。两边都卡住，结果就是「填充条不动、拇指在动」。
+ *
+ * `@property` 把它变成一个真正的 `<percentage>` —— 浏览器于是知道怎么在 0% 与 42%
+ * 之间插值，渐变每一帧用插值后的位置重画。这是让渐变的填充动起来的唯一办法，
+ * 而这个控件是原生 `<input type="range">`，加不了子元素，所以「改成 scaleX 的填充层」
+ * 那条路走不通。
+ *
+ * ⚠️ Firefox 用不上这一段：它的 `::-moz-range-progress` 是浏览器自己维护的，本来就
+ * 与拇指同步。这个修复主要落在 WebKit 上。
+ */
+@property --slider-fill {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+.range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  /* 高度是命中区域，不是轨道的粗细 —— 轨道由伪元素画，只有 4px。 */
+  height: 1.25rem;
+  cursor: pointer;
+  background: transparent;
+  /*
+   * 只在**不是拖动**的时候过渡。
+   *
+   * 拖动时那个值是手指直接给的，给它加过渡会让填充落后拇指半步 —— 那不是阻尼，
+   * 是失灵。`:active` 恰好就是「指针正按在这个元素上」，也就是拖动期间。
+   * 于是键盘方向键、以及代码改值会平滑走，而拖动是跟手的。
+   */
+  transition: --slider-fill var(--duration-base) var(--ease-standard);
+}
+
+.range-slider:active {
+  transition: none;
+}
+
+.range-slider:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
+
+/* ── WebKit / Blink ─────────────────────────────────────────────────────── */
+
+.range-slider::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--primary) var(--slider-fill, 0%),
+    var(--input) var(--slider-fill, 0%)
+  );
+}
+
+.range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.375rem;
+  height: 0.875rem;
+  /* 在 4px 高的轨道上居中：-(14px - 4px) / 2 = -5px */
+  margin-top: -0.3125rem;
+  border: none;
+  border-radius: 9999px;
+  /*
+   * 恒白，并且和轨道**分开**：一圈浅描边加一点投影，让它看起来是浮在轨道上的一片，
+   * 而不是轨道上被染色的那一段。
+   */
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%),
+    0 1px 3px rgb(0 0 0 / 25%);
+  transition: transform var(--duration-instant) ease;
+}
+
+.range-slider:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+
+/* ── Gecko ──────────────────────────────────────────────────────────────── */
+
+.range-slider::-moz-range-track {
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: var(--input);
+}
+
+.range-slider::-moz-range-progress {
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: var(--primary);
+}
+
+.range-slider::-moz-range-thumb {
+  width: 1.375rem;
+  height: 0.875rem;
+  border: none;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%),
+    0 1px 3px rgb(0 0 0 / 25%);
+  transition: transform var(--duration-instant) ease;
+}
+
+.range-slider:active::-moz-range-thumb {
+  transform: scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .range-slider::-webkit-slider-thumb,
+  .range-slider::-moz-range-thumb {
+    transition: none;
+  }
+
+  .range-slider:active::-webkit-slider-thumb,
+  .range-slider:active::-moz-range-thumb {
+    transform: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 品牌标                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 站徽那个四角形，颜色由 `color` 说了算。
+ *
+ * ⚠️ **它是遮罩，不是一张画。** 用 `background-image` 引这个 SVG 的话，它的颜色
+ * 就锁在文件里了 —— 同一个图标在顶栏要跟着正文颜色、在更新那一页要是纯白，而
+ * `<img>` 里的 SVG 是另一份文档，继承不到外面的 `currentColor`。遮罩不吃颜色、
+ * 只吃形状，填什么色就显示什么色，一处文件两处都对。
+ *
+ * ⚠️ `mask-mode: alpha` 要显式写出来。SVG 当遮罩用时默认也按**透明度**算，但这一条
+ * 在规范里跟着 `match-source` 走，而写成亮度的地方并不是没有 —— 那种情况下这个
+ * 图是全黑的，整个图标会**消失**，且不报任何错。
+ *
+ * 📌 路径见 `public/ic-svg.svg`。那一份里 `fill` 是 `currentColor` 而不是具体色值，
+ * 正是为了哪天有人把它内联进组件时行为一致。
+ */
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: url("/ic-svg.svg") center / contain no-repeat;
+  mask: url("/ic-svg.svg") center / contain no-repeat;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
+}
+
+/*
+ * 「不知道还要多久」的那条进度条：一段光带从左扫到右，周而复始。
+ *
+ * 用在更新时那两段查不到进度的等待上 —— 向服务端要下载地址的那一下，以及解包
+ * （tar 不给进度）。两段都是「在做一件事，但说不清做到哪儿了」。
+ *
+ * ⚠️ **不要用 `animate-pulse`。** 那只会原地明暗闪，读起来像「这里有个东西」，
+ * 不像「它正在往前走」—— 而这一刻要说的正是后者。
+ *
+ * ⚠️ 元素自己是 `w-1/3`，所以位移按**自己的宽度**算：-100% 是整条缩在左边外面，
+ * 300% 是整条跑到右边外面。改成别的宽度时这两个数要跟着改。
+ *
+ * 📌 1.6 秒与 `link-card-placeholder` 那条骨架屏同拍。动效的时长 token 最长到
+ * 500ms，那是给「过渡」用的；一条来回扫的等待动画比那个慢得多才不显得急躁，
+ * 所以这里与那条骨架屏一样写具体值。
+ */
+@keyframes progress-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.progress-sweep {
+  animation: progress-sweep 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /*
+    开了「减少动态效果」就停住，但**仍然占着位置** —— 与骨架屏那条同一个取舍：
+    撤掉的话那一行会在等待中途塌下去，页面跟着跳一下。
+  */
+  .progress-sweep {
+    animation: none;
+    margin-left: 33%;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 语法高亮                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * hljs 的 token 类。
+ *
+ * 配色来自 Xcode 明暗语法色板，供站点代码块（编辑器、Lexical 前台、Markdown、
+ * 评论、通知与后台值输入框）共用。未列出的类名沿用父元素前景色，作为可读兜底。
+ */
+.hljs-keyword,
+.hljs-doctag,
+.hljs-formula,
+.hljs-tag,
+.hljs-name {
+  color: var(--syntax-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string {
+  color: var(--syntax-string);
+}
+
+.hljs-addition {
+  color: var(--syntax-addition);
+}
+
+.hljs-deletion {
+  color: var(--syntax-deletion);
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--syntax-number);
+}
+
+.hljs-link {
+  color: var(--syntax-link);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+/* 预处理指令、宏、装饰器：hljs 归在 meta 下。 */
+.hljs-meta,
+.hljs-preprocessor,
+.hljs-annotation {
+  color: var(--syntax-preprocessor);
+}
+
+/* `.hljs-attr` 是对象键与 YAML 的键；`.hljs-attribute` 是 CSS 属性名。 */
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--syntax-attr);
+}
+
+/* 函数名、CSS 选择器 —— 标出定义点。 */
+.hljs-title,
+.hljs-title.function_,
+.hljs-section,
+.hljs-selector-tag {
+  color: var(--syntax-title);
+}
+
+/* 项目内类型与类声明，区别于外部 built_in 类型。 */
+.hljs-type,
+.hljs-title.class_ {
+  color: var(--syntax-type);
+}
+
+/* 项目内成员、变量。 */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params {
+  color: var(--syntax-member);
+}
+
+.hljs-built_in {
+  color: var(--syntax-built-in);
+}
+
+.hljs-literal {
+  color: var(--syntax-literal);
+}
+
+/*
+ * 标点（花括号、冒号、逗号）刻意不着色 —— 结构符号退到正文颜色里，被着色的才是值。
+ * 写出来只是为了让「故意不填色」这件事在文件里看得见，而不是看起来漏了一条。
+ */
+.hljs,
+.hljs-punctuation {
+  color: var(--syntax-plain);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+/*
+  初始化向导第 1 步：八种「你好」的轮换。
+
+  八个 `span` 用同一条 keyframes，靠 `animation-delay` 错开 2 秒 ——
+  周期 16 秒、每个可见 2 秒、其中上下各淡入淡出 0.25 秒。
+
+  ⚠️ 为什么用 CSS 而不是 `setInterval` 改 state：定时器在标签页被切回来时
+  会堆叠，而且每次重渲染都重启一轮。CSS 动画由合成器驱动，切回来时接着走。
+
+  ⚠️ 消费方带 `motion-safe:` 前缀，所以「减少动态效果」的系统设置会把它整个关掉 ——
+  那时八个词叠在一起，所以消费方还要让它们默认 `opacity-0`、只让动画负责可见性。
+  （没有动画时全都不可见，屏幕上只剩标题 —— 那是刻意的降级，
+  比让八个词糊成一团好。）
+*/
+@keyframes oobe-greet {
+    0%   { opacity: 0; }
+    1.5% { opacity: 1; }
+    11%  { opacity: 1; }
+    12.5%{ opacity: 0; }
+    100% { opacity: 0; }
+}
+
+/*
+  初始化向导的收尾屏：问候与项目名各淡入一次，错开 200 毫秒。
+
+  与第 1 步的轮换不同，这里**只播一次**（`both` 让它停在终态）——
+  那是「结束」的语气，来回闪反而不像结束。
+
+  ⚠️ 消费方带 `motion-safe:` 前缀：关掉动态效果时它们直接以终态出现，
+  而不是停在 `opacity: 0`（那会让整屏空白）。
+*/
+@keyframes oobe-done {
+    from {
+        opacity: 0;
+        transform: translateY(0.5rem);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/*
+ * ── 主题：底色微染、页面辉光与卡片的角散射 ────────────────────────────────
+ *
+ * 站主在「设置 · 外观 · 主题」里选一个主题。现在有两个：`void`「空域」完全中性，
+ * 选中它时下面每一条规则都不匹配 —— 那正是「默认就是什么都没开」。
+ *
+ * 色相**每页不同**（由地址散出来，见 `lib/site-tint.ts`），所以翻页时颜色会微微变。
+ * 强度**深浅两档各一个**，由站主在主题子页里调（见 `lib/theme/presets.ts`）。
+ *
+ * ── 谁负责什么 ──────────────────────────────────────────────────────────
+ * 服务端只把八个数字交出来（四个落点 × 深浅两档），**拆分比例不在 CSS 里**。
+ * 这里只做两件事：按当前档位挑一组，以及把颜色拼出来。比例写在 `presets.ts` 一处 ——
+ * 两份的话迟早对不上，而对不上的表现是「调了滑块，有一处不动」。
+ */
+
+[data-tint="morning"] {
+  --tint-lightness: 0.72;
+  --tint-chroma: 0.09;
+
+  --tint-glow: var(--tint-glow-light);
+  --tint-wash: var(--tint-wash-light);
+  --tint-card: var(--tint-card-light);
+  --tint-modal: var(--tint-modal-light);
+}
+
+/*
+ * ⚠️ 深色那一档不只是「压一压上面的数」，颜色的明度与彩度也不同 —— 同一份
+ * `oklch(0.72 0.09 …)` 压在近黑底上会显得又亮又脏。所以这三个是一起换的。
+ *
+ * ⚠️ 换档位（跟随系统 / 强制浅色 / 强制深色）要在**客户端**也生效。这组变量由 CSS
+ * 挑、不由服务端判，所以切换时底色与卡片会一起变。服务端判的话，用户一切换主题，
+ * 强度就停在首屏那一刻的值上，而页面看起来「除了底色，别的都跟着变了」。
+ */
+[data-tint="morning"].dark {
+  --tint-lightness: 0.62;
+  --tint-chroma: 0.07;
+
+  --tint-glow: var(--tint-glow-dark);
+  --tint-wash: var(--tint-wash-dark);
+  --tint-card: var(--tint-card-dark);
+  --tint-modal: var(--tint-modal-dark);
+}
+
+/*
+ * ── 页面本身 ────────────────────────────────────────────────────────────
+ *
+ * ⚠️ 铺在 `body` 的**背景图**上，**不改 `--background`**。那是全站的核心表面 token，
+ * `bg-background` 出现在几十处 —— 混色进去确实最短，但它会同时把卡片、弹窗、输入框
+ * 的底一起带走，而那些地方该是相对干净的。背景图按定义永远在内容之下、在背景色之上，
+ * 所以它只染页面本身，碰不到任何一个 token。
+ *
+ * `fixed` 让辉光锚在视口上而不是跟着页面滚 —— 它是「这一页的光」，不是一张贴纸。
+ */
+:root[data-tint="morning"] body {
+  background-image:
+    radial-gradient(
+      120% 80% at 0% 0%,
+      oklch(var(--tint-lightness) var(--tint-chroma) var(--tint-hue) / var(--tint-glow, 0%)),
+      transparent 70%
+    ),
+    linear-gradient(
+      oklch(var(--tint-lightness) var(--tint-chroma) var(--tint-hue) / var(--tint-wash, 0%)),
+      oklch(var(--tint-lightness) var(--tint-chroma) var(--tint-hue) / var(--tint-wash, 0%))
+    );
+  background-attachment: fixed;
+}
+
+/*
+ * ── 卡片与浮层上的角散射 ────────────────────────────────────────────────
+ *
+ * 从**左上角**散下来一片很淡的彩光，与页面那一层同一个色相。左上角是定的，不随机
+ * —— 随机会让水合时跳一下，而它省下来的那点变化不值那个价钱。
+ *
+ * ⚠️ 落在元素**自己的 `background-image`** 上，不给每张卡套一个独立的渐变图层。
+ * 一个几十张卡的网格套几十个图层，就是几十次额外的合成 —— 而这一层是静态的，
+ * 上面这种做法一次合成都不用多。
+ *
+ * ⚠️ 与「关闭半透明模糊」那个开关不冲突：它换的是 `background-color`，这里动的是
+ * `background-image`。关掉模糊之后卡片变成不透明底，散射照常在。
+ *
+ * 用 `.tint-surface` 这个类名而不是去猜选择器（`[class*="bg-card/"]` 那种）：
+ * 主题不是 `morning` 时整条规则不匹配，所以这个类名可以无条件挂着，不必在任何组件
+ * 里判一次主题 —— 那种判断会散在十几个地方，且没有东西保证它们判得一致。
+ */
+/*
+ * 页面那一层的效果，做成一个**可以挂在任意元素上**的类。
+ *
+ * `body` 那条规则只在根上生效（它选的就是 body），而设置页里那几个预览件要在
+ * 一个巴掌大的盒子里演同一件事 —— 它们挂这个类。两处走的是同一组变量，所以
+ * 预览与真页面不会走散。
+ */
+[data-tint="morning"] .tint-page {
+  background-image:
+    radial-gradient(
+      120% 80% at 0% 0%,
+      oklch(
+          var(--tint-lightness) var(--tint-chroma) var(--tint-hue) /
+            var(--tint-glow, 0%)
+        ),
+      transparent 70%
+    ),
+    linear-gradient(
+      oklch(
+          var(--tint-lightness) var(--tint-chroma) var(--tint-hue) /
+            var(--tint-wash, 0%)
+        ),
+      oklch(
+          var(--tint-lightness) var(--tint-chroma) var(--tint-hue) /
+            var(--tint-wash, 0%)
+        )
+    );
+}
+
+[data-tint="morning"] .tint-surface,
+[data-tint="morning"] .tint-surface-modal {
+  background-image: radial-gradient(
+    130% 130% at 0% 0%,
+    oklch(
+        var(--tint-lightness) var(--tint-chroma) var(--tint-hue) /
+          var(--tint-card, 0%)
+      ),
+    transparent 70%
+  );
+}
+
+/* 浮层与背景同档（它不是嵌在页面里的，是浮在上面的）。 */
+[data-tint="morning"] .tint-surface-modal {
+  background-image: radial-gradient(
+    130% 130% at 0% 0%,
+    oklch(
+        var(--tint-lightness) var(--tint-chroma) var(--tint-hue) /
+          var(--tint-modal, 0%)
+      ),
+    transparent 70%
+  );
+}
+
+/*
+ * ── 一言胶囊：关掉半透明模糊时的替身 ──────────────────────────────────────
+ *
+ * 胶囊压在首屏海报那张照片上，平时靠一层低模糊把它与底图分开。站主关掉模糊之后
+ * 就没有那一层了，一张花底照片会直接顶到文字下面 —— 所以这里换成一层很淡的白色
+ * 遮罩，仍然把它从底图上垫起来。
+ *
+ * ⚠️ `!important` 确有必要：要压过的是组件自己那条 `bg-black/35`，而它来自 Tailwind
+ * 的工具类层。与文件上方那条「关闭半透明模糊」用的是同一个办法，理由也一样。
+ *
+ * 那个 5% 是量出来的：再淡就看不出垫了一层，再浓就会把白字压灰。
+ */
+html[data-blur="off"] .live-text-capsule {
+  background-color: rgb(255 255 255 / 5%) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   版本标签的配色
+   ═══════════════════════════════════════════════════════════════════════════
+
+   ⚠️ **它们不随主题变，也不跟着「外观 · 色彩」走 —— 这是有意的。**
+
+   这些颜色是**身份标识**，不是界面配色。站主认的是「橙黄色那个是教育版」这件事
+   本身；把它做成主题 token 之后，换一次主题或深色模式就会让某个版本看起来像另一个。
+
+   也**不能**复用上面那套 `--palette-*`：那是站主在后台能改的外观调色板，
+   改一次外观就会把版本色一起带走，同样会让标签认不出来。
+
+   所以这里是一组独立的、写死的自定义属性。改动它们等于改变版本的可辨识度，
+   要做之前先想清楚 —— 已经认熟了这些颜色的用户会以为是新版本。
+
+   ⚠️ **每个版本只有一个颜色值。** 版本标签是**空心**胶囊，边框与文字同色，
+   所以没有什么「底色」可配 —— 早先那批 `-bg` 变量随空心改版一起删掉了。
+   ─────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --edition-release-fg: #1d4ed8;
+  --edition-beta-fg: #4338ca;
+  --edition-advanced-fg: #047857;
+  --edition-education-fg: #b45309;
+
+  /* 特别版是唯一一个用渐变的 —— 那正是它要表达的：最特别的那一个。
+     边框与文字用的是同一道渐变，画法见 edition-badge.tsx。 */
+  --edition-special-gradient: linear-gradient(90deg, #77f1fd 0%, #ff97e5 100%);
+
+  /* 「本地版」：灰蓝。它不是一个版本档位，而是本站此刻的处境。 */
+  --edition-local-fg: #6b7c93;
+
+  /* 兜底：服务端发来一个本站不认识的档位时用它，总比什么都不显示强。 */
+  --edition-unknown-fg: #475569;
+}
+
+/*
+  登录屏幕的背景层。
+
+  只留「弥散」一种由 CSS 绘制的样式，供独立登录页与授权屏共用（见
+  components/identity/auth-backdrop.tsx）。
+
+  弥散：两个大半径的径向光斑，取主题色。取值与授权屏原先的内联渐变一致，
+  搬迁之后两处只有一份。
+
+  科技改用线网粒子动画，画在 canvas 上（components/backgrounds/animated-backdrop.tsx），
+  因此无对应的 CSS 规则。
+*/
+.auth-diffuse-backdrop {
+  background-image:
+    radial-gradient(60rem 40rem at 12% -12%, color-mix(in oklab, var(--primary) 18%, transparent), transparent 70%),
+    radial-gradient(52rem 38rem at 92% 112%, color-mix(in oklab, var(--primary) 13%, transparent), transparent 72%);
+}
+
+/*
+ * 一言瀑布流卡片辉光：与主题无关，始终生效（0.40）。
+ *
+ * 晨昏主题的「卡片左上角散射彩光」效果，需求为无论选择何种主题，一言页均保留 ——
+ * 一言是短句流，卡片无图片与层级，该层淡光是其唯一的视觉区分。
+ *
+ * 因此设为独立类：不依赖 `data-tint="morning"`，沿用同一套几何与强度变量
+ * （`--tint-card-light/dark` 仍取自主题内配置的两档，色相由每张卡片写入
+ * `--tint-hue`，见 `live-text-grid.tsx`），仅移除「主题为晨昏」前提。
+ *
+ * 明度/彩度沿用晨昏两档：浅色 0.72/0.09、深色 0.62/0.07 —— 同一份
+ * `oklch(0.72 0.09 …)` 压在近黑底上会偏亮且偏脏，因此深浅两档各一套。
+ */
+:root {
+    --quote-glow-lightness: 0.72;
+    --quote-glow-chroma: 0.09;
+}
+
+.dark {
+    --quote-glow-lightness: 0.62;
+    --quote-glow-chroma: 0.07;
+}
+
+.quote-glow {
+    background-image: radial-gradient(
+        130% 130% at 0% 0%,
+        oklch(
+            var(--quote-glow-lightness) var(--quote-glow-chroma)
+              var(--tint-hue, 240) / var(--tint-card, var(--tint-card-light, 0%))
+        ),
+        transparent 70%
+    );
+}
+
+/*
+ * 文章详情页的分段入场。
+ *
+ * 标题、元信息、封面、提示、正文按阅读顺序依次落定。同时进场读起来像页面刷新，
+ * 错开之后才读成逐段落位。
+ *
+ * 用 CSS 而不是 Motion：纯时间驱动的入场编排，无布局联动，也不需要等待节点退场；
+ * 不把公开文章页拖入客户端边界。无 JS 时动画照常播完并停在最终状态。
+ *
+ * 错开量走 token：--article-enter-order 是元素在阅读顺序中的序号（由页面写在
+ * style 上），步长取 --duration-instant。减弱动效时步长压到 1ms，错开随之消失。
+ *
+ * 填充模式用 backwards，不用 both：位移动画结束后不保留 transform 帧，否则页面中
+ * 任何 position: fixed 的后代都会改以本元素为包含块。理由与外层 page-block-in
+ * 一致。
+ */
+@keyframes article-enter-in {
+    from {
+        opacity: 0;
+        translate: 0 10px;
+    }
+    to {
+        opacity: 1;
+        translate: none;
+    }
+}
+
+@keyframes article-enter-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.article-enter {
+    animation: article-enter-in var(--duration-slow) var(--ease-entrance) backwards;
+    animation-delay: calc(
+        var(--article-enter-order, 0) * var(--duration-instant) * 0.6
+    );
+}
+
+/* 减弱动效时只淡入：不位移，也不排队。 */
+@media (prefers-reduced-motion: reduce) {
+    .article-enter {
+        animation-name: article-enter-fade;
+        animation-delay: 0ms !important;
+    }
+}
+
+/*
+ * 文章页首开降负担。
+ *
+ * 外层 .page-enter 会给页面根节点播放一次淡入与上移；文章页内部另有一套分段入场，
+ * 两层叠加时外层要为一大片内容建立合成层，首开更容易掉帧。根节点标记
+ * data-page-enter="off" 后跳过外层动画，只保留内部分段入场。
+ */
+.page-enter > [data-page-enter="off"] {
+    animation: none;
+}
+
+/*
+ * 大面积容器改用只淡入的变体：提示条与正文体量很大，位移会让浏览器在首开时合成
+ * 大面积图层。标题、元信息、封面等小节点仍保留带位移的 article-enter。
+ */
+.article-enter-fade {
+    animation: article-enter-fade var(--duration-slow) var(--ease-entrance) backwards;
+    animation-delay: calc(
+        var(--article-enter-order, 0) * var(--duration-instant) * 0.6
+    );
+}
+
+/* 减弱动效时同样只淡入，且不排队。 */
+@media (prefers-reduced-motion: reduce) {
+    .article-enter-fade {
+        animation-delay: 0ms !important;
+    }
+}
+
+/*
+ * 二级导航标题的滚动显隐（文章页）。
+ *
+ * 正文 h1 只随页面自然滚出，脚本不再移动该节点：旧方案的缩小与位移 transform 规则
+ * 已随实现删除。当前脚本只负责一项判断：标题滚过导航底边之后，在标题节点上写
+ * `data-nav-title-shown`，过渡由本文件完成。
+ *
+ * 三个属性一起过渡：上浮（6-10px 取 8px）、渐显、去模糊。缓动与时长取 motion.css 的
+ * 弹簧档（--ease-spring / --duration-spring），与内容区入场同源；上浮到位比线性位移
+ * 更接近文字被放置的观感。
+ *
+ * 减弱动效时取消位移与模糊，只瞬时切换两档透明度；内容仍然可读，但不含运动。
+ */
+.subnav-title-fusion {
+    opacity: 0;
+    translate: 0 8px;
+    filter: blur(5px);
+    transition-property: opacity, translate, filter;
+    transition-duration: var(--duration-spring);
+    transition-timing-function: var(--ease-spring);
+    }
+
+.subnav-title-fusion[data-nav-title-shown] {
+    opacity: 1;
+    translate: none;
+    filter: none;
+    }
+
+@media (prefers-reduced-motion: reduce) {
+    .subnav-title-fusion {
+        transition: none;
+        translate: none;
+        filter: none;
+        }
+    }
+
+/*
+ * 纪念日胶囊。
+ *
+ * 顶部位置读外壳公布的 --site-header-h：页头高度随滚动行为与未激活提示变化，写死
+ * 单个数值会在悬浮导航或提示出现时被页头压住。偏移取页头下方再留 12px。
+ */
+.monument-notice-top {
+    top: calc(var(--site-header-h, 3.5rem) + 0.75rem);
+}
+
+/* 收起的胶囊为全圆；展开后改为卡片圆角，两种形态之间平滑过渡。 */
+.monument-capsule {
+    border-radius: 9999px;
+    transition: border-radius var(--duration-fast) var(--ease-standard);
+}
+
+.monument-capsule[data-expanded="true"] {
+    border-radius: 1.25rem;
+}
+
+/*
+ * 旅闻纪行：直角车票表面、3D 倾斜的透视场景与镭射流光。
+ *
+ * 效果来源是 Magic UI 注册表的 glare-hover、magic-card、shine-border、
+ * animated-gradient-text 四份源码（改写版见 components/site/travel-magic.tsx）；
+ * 样式表只承载所需的几何，颜色全部收敛成下方的旅闻令牌：浅色与深色各一套，
+ * 调用点不写色值。
+ *
+ * 票面为直角：本批把圆角与票根齿孔一并去掉，镭射渐变以直角边框裁切，既解决圆角
+ * 缺口，也让票面更接近纸质票据。
+ *
+ * 票券的背景是「纸 + 一束彩色流光」：纸来自卡片令牌，流光取品牌色板里的淡蓝、橙、
+ * 紫、红四段。镭射强度分两套参数、深浅色各自独立：
+ *   · 亮度由四段颜色的 Alpha 决定（颜色越淡越不抢文字）；
+ *   · 透明度由 --travel-laser-layer-opacity 单独控制（外层再乘一档）。
+ * 浅色票面本身亮，流光必须明显削弱才不糊住文字；深色票面用 screen 混合，保持较低
+ * 强度即可。两套 token 不再共用，调浅色观感不会连带改深色。
+ */
+:root {
+    /* 浅色亮度：四段颜色只保留三成左右，票面文字不被彩色压住。 */
+    --travel-laser-blue: color-mix(in oklab, var(--palette-cyan) 30%, transparent);
+    --travel-laser-orange: color-mix(in oklab, var(--palette-orange) 26%, transparent);
+    --travel-laser-purple: color-mix(in oklab, var(--palette-purple) 28%, transparent);
+    --travel-laser-red: color-mix(in oklab, var(--palette-red) 24%, transparent);
+    --travel-laser-blend: soft-light;
+    /* 浅色透明度：镭射层整体再收一档（与颜色 Alpha 独立）。 */
+    --travel-laser-layer-opacity: 0.32;
+    --travel-laser-blur: 36px;
+    /*
+      票面圆角：恢复第一版的整体观感。镭射、聚光与高光统一由下面的
+      .travel-ticket-effects 负责按圆角裁剪，避免彩色层溢出圆角。
+    */
+    --travel-ticket-radius: 1.5rem;
+    --travel-glare: color-mix(in oklab, #ffffff 52%, transparent);
+    --travel-spotlight: color-mix(in oklab, #ffffff 26%, transparent);
+    --travel-shine: color-mix(in oklab, var(--palette-blue) 70%, transparent);
+    /* 镭射文字：固定三停渐变（淡蓝、紫、粉），静止时也是完整渐变。 */
+    --travel-text-from: var(--palette-blue);
+    --travel-text-mid: var(--palette-purple);
+    --travel-text-to: var(--palette-pink);
+    /*
+      票面阴影：浅色用深色投影，深色用纯黑投影。不能用 foreground 令牌 —— 深色主题
+      下为近白色，会变成白边阴影。
+    */
+    --travel-ticket-shadow: 0 1px 0 color-mix(in oklab, #000000 6%, transparent),
+        0 24px 48px -32px color-mix(in oklab, #000000 45%, transparent);
+    --travel-ticket-shadow-hover: 0 1px 0 color-mix(in oklab, #000000 8%, transparent),
+        0 32px 60px -30px color-mix(in oklab, #000000 55%, transparent);
+}
+
+.dark {
+    /* 深色亮度：保持较弱，黑底上靠 screen 混合透出一点颜色。 */
+    --travel-laser-blue: color-mix(in oklab, var(--palette-cyan) 16%, transparent);
+    --travel-laser-orange: color-mix(in oklab, var(--palette-orange) 14%, transparent);
+    --travel-laser-purple: color-mix(in oklab, var(--palette-purple) 16%, transparent);
+    --travel-laser-red: color-mix(in oklab, var(--palette-red) 13%, transparent);
+    --travel-laser-blend: screen;
+    /* 深色透明度单独一套：与浅色的 0.32 互不影响。 */
+    --travel-laser-layer-opacity: 0.5;
+    --travel-laser-blur: 32px;
+    --travel-glare: color-mix(in oklab, #ffffff 18%, transparent);
+    --travel-spotlight: color-mix(in oklab, #ffffff 10%, transparent);
+    --travel-shine: color-mix(in oklab, var(--palette-blue) 80%, transparent);
+    --travel-text-from: color-mix(in oklab, var(--palette-blue) 60%, #ffffff);
+    --travel-text-mid: color-mix(in oklab, var(--palette-purple) 58%, #ffffff);
+    --travel-text-to: color-mix(in oklab, var(--palette-pink) 60%, #ffffff);
+    --travel-ticket-shadow: 0 1px 0 color-mix(in oklab, #000000 55%, transparent),
+        0 24px 48px -30px rgb(0 0 0 / 0.85);
+    --travel-ticket-shadow-hover: 0 1px 0 color-mix(in oklab, #000000 65%, transparent),
+        0 32px 64px -28px rgb(0 0 0 / 0.95);
+}
+
+/* 3D 倾斜的透视场景。Motion 把 rotateX/rotateY 写在票面上，样式表提供透视。 */
+.travel-ticket-scene {
+    perspective: 1400px;
+}
+
+.travel-ticket {
+    position: relative;
+}
+
+/* 直角票面：圆角为 0，镭射与高光都按直角盒裁切。 */
+.travel-ticket-surface {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--travel-ticket-radius);
+    border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+    background-image:
+        radial-gradient(
+            120% 100% at 0% 0%,
+            color-mix(in oklab, var(--primary) 12%, transparent),
+            transparent 58%
+        ),
+        linear-gradient(
+            120deg,
+            color-mix(in oklab, var(--card) 96%, transparent),
+            color-mix(in oklab, var(--card) 84%, transparent)
+        );
+    box-shadow: var(--travel-ticket-shadow);
+    transition: box-shadow var(--duration-slow) var(--ease-standard);
+    will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .travel-ticket:hover .travel-ticket-surface {
+        box-shadow: var(--travel-ticket-shadow-hover);
+    }
+}
+
+/* 票面标签：全部英文大写，字距统一在此定义。 */
+.travel-ticket-label {
+    font-size: 10px;
+    line-height: 1.2;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+}
+
+/* 票面背景图之上的纸色遮罩：保证文字可读，同时让背景图仍然能看出来。 */
+.travel-ticket-scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: linear-gradient(
+        115deg,
+        color-mix(in oklab, var(--card) 90%, transparent) 0%,
+        color-mix(in oklab, var(--card) 72%, transparent) 55%,
+        color-mix(in oklab, var(--card) 90%, transparent) 100%
+    );
+}
+
+/*
+ * 镭射 / 聚光 / 高光层的裁剪容器。
+ *
+ * 票面恢复圆角后，彩色效果层必须再套一层带 border-radius 的 overflow 裁切：
+ * 只依赖票面自身的 overflow 时，3D 变换与滤镜组合会让模糊后的镭射在圆角处溢出。
+ * 容器与票面同圆角、同尺寸，子层再超出也只会被裁在圆角内。
+ */
+.travel-ticket-effects {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/* glare-hover：斜向掠过的高光。 */
+.travel-glare {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: linear-gradient(
+        var(--travel-glare-angle, 120deg),
+        transparent 40%,
+        var(--travel-glare-color, var(--travel-glare)) 50%,
+        transparent 60%
+    );
+    background-size: var(--travel-glare-size, 250%) var(--travel-glare-size, 250%);
+    background-position: -100% -100%;
+    background-repeat: no-repeat;
+    opacity: 0;
+    mix-blend-mode: soft-light;
+    transition:
+        opacity var(--duration-base) var(--ease-standard),
+        background-position var(--travel-glare-duration, 650ms) var(--ease-entrance);
+}
+
+.travel-ticket:hover .travel-glare,
+.travel-ticket:focus-within .travel-glare {
+    opacity: 1;
+    background-position: 100% 100%;
+}
+
+/* magic-card：跟随指针的径向聚光。 */
+.travel-spotlight {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    mix-blend-mode: soft-light;
+    transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.travel-ticket:hover .travel-spotlight,
+.travel-ticket:focus-within .travel-spotlight {
+    opacity: 1;
+}
+
+/* 镭射流光：conic 渐变由 motion 按指针位置生成。 */
+.travel-ticket-laser-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: var(--travel-laser-layer-opacity);
+}
+
+.dark .travel-ticket-laser-layer {
+    opacity: var(--travel-laser-layer-opacity);
+}
+
+.travel-ticket-laser {
+    position: absolute;
+    inset: -30%;
+    pointer-events: none;
+    filter: blur(var(--travel-laser-blur, 32px)) saturate(120%);
+    mix-blend-mode: var(--travel-laser-blend);
+}
+
+/* shine-border：沿边框流动的一圈光。 */
+.travel-shine-border {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    padding: var(--travel-shine-width, 1px);
+    background-image: radial-gradient(
+        transparent,
+        transparent,
+        var(--travel-shine-color),
+        transparent,
+        transparent
+    );
+    background-size: 300% 300%;
+    -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+    mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    /*
+      光环只在悬停时流动：静止时零动画，避免票面「无交互也在闪」。时长走
+      --travel-shine-duration，仍由调用点控制。
+    */
+    animation: none;
+}
+
+.travel-ticket:hover .travel-shine-border {
+    animation: travel-shine var(--travel-shine-duration, 8s) linear infinite;
+}
+
+@keyframes travel-shine {
+    0% {
+        background-position: 0% 0%;
+    }
+    50% {
+        background-position: 100% 100%;
+    }
+    100% {
+        background-position: 0% 0%;
+    }
+}
+
+/*
+ * animated-gradient-text：票面文字上的镭射渐变。
+ *
+ * 与注册表源码的差别有两处：
+ *   一、默认是正常前景色，只有精确指针设备悬停（或键盘聚焦）时才淡入镭射副本；
+ *      触屏与减弱动效下永不显示；
+ *   二、不使用无限 CSS 动画，渐变位置只在指针移动时由 Motion 更新（写在元素内联
+ *      样式上），静止时零重绘，不会快速闪烁。
+ */
+.travel-laser-text {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+}
+
+.travel-laser-text-base {
+    color: inherit;
+}
+
+.travel-laser-text-hover {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    white-space: nowrap;
+    background-image: linear-gradient(
+        100deg,
+        var(--travel-text-from),
+        var(--travel-text-mid),
+        var(--travel-text-to),
+        var(--travel-text-from)
+    );
+    background-size: 190% 100%;
+    background-position: 50% 50%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .travel-ticket:hover .travel-laser-text-hover,
+    .travel-ticket:focus-within .travel-laser-text-hover {
+        opacity: 1;
+    }
+}
+
+/* 移动与减弱动效：始终普通文字，不出现镭射副本。 */
+@media (prefers-reduced-motion: reduce) {
+    .travel-laser-text-hover {
+        display: none;
+    }
+}
+
+@media (hover: none), (pointer: coarse) {
+    .travel-laser-text-hover {
+        display: none;
+    }
+}
+
+/* 顶部卡片的兜底背景：无设置背景图时的柔和弥散。 */
+.travel-hero-fallback {
+    position: absolute;
+    inset: 0;
+    background-image:
+        radial-gradient(
+            120% 110% at 12% -10%,
+            color-mix(in oklab, var(--palette-cyan) 26%, transparent),
+            transparent 58%
+        ),
+        radial-gradient(
+            110% 120% at 88% 110%,
+            color-mix(in oklab, var(--palette-orange) 22%, transparent),
+            transparent 62%
+        ),
+        linear-gradient(
+            140deg,
+            color-mix(in oklab, var(--card) 96%, transparent),
+            color-mix(in oklab, var(--card) 82%, transparent)
+        );
+}
+
+/* 顶部背景图之上的纸色渐层。 */
+.travel-hero-scrim {
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(
+        115deg,
+        color-mix(in oklab, var(--background) 86%, transparent) 0%,
+        color-mix(in oklab, var(--background) 62%, transparent) 55%,
+        color-mix(in oklab, var(--background) 82%, transparent) 100%
+    );
+}
+
+/* 统计看板：在纸面上再压一层很浅的彩色弥漫，避免整块看起来是一张表格。 */
+.travel-board {
+    position: relative;
+    background-image:
+        radial-gradient(
+            90% 120% at 0% 0%,
+            color-mix(in oklab, var(--palette-cyan) 12%, transparent),
+            transparent 60%
+        ),
+        radial-gradient(
+            70% 100% at 100% 100%,
+            color-mix(in oklab, var(--palette-orange) 10%, transparent),
+            transparent 62%
+        );
+}
+
+/*
+ * 减弱动效与无精确指针设备：镭射、聚光与流动高光全部停用，只保留静态纸面。
+ * 与 JS 侧的判据（travel-ticket.tsx 的 matchMedia）同一条件，两处都不依赖对方。
+ */
+@media (prefers-reduced-motion: reduce) {
+    .travel-glare,
+    .travel-spotlight,
+    .travel-ticket-laser-layer {
+        display: none;
+    }
+
+    .travel-shine-border {
+        animation: none;
+    }
+}
+
+@media (hover: none), (pointer: coarse) {
+    .travel-glare,
+    .travel-spotlight,
+    .travel-ticket-laser-layer {
+        display: none;
+    }
+}
+
+/*
+ * 设置与统一身份中心的移动端页头已经有当前层级标题；内容里第一个 h1 在窄屏隐藏，
+ * 避免同一条标题出现两次。只在 `MobileHierarchyChrome` 的容器内生效，且只在窄屏；
+ * 桌面端层级由侧边栏与页面 h1 表达，不受影响。
+ */
+@media (max-width: 1023.98px) {
+    [data-mobile-chrome] h1:first-of-type {
+        display: none;
+    }
+}
+
+/*
+ * 粘底保存栏（设置各分块、结构化设置、背景编辑器等）。
+ *
+ * 底色取页面基础色而不是卡片色：浅色是 F2F2F7、深色是纯黑，滚动时内容从下方经过，
+ * 该层要像页脚玻璃一样盖住内容，与白色/1C1C1E 的卡片形成层级差。毛玻璃让滚动
+ * 边缘不出现硬切，顶部 hairline 划出边界。位置、负边距与内边距也在此统一，组件
+ * 只保留各自的排布（横向一排 or 纵向两行）。
+ */
+.save-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin-inline: -0.25rem;
+    padding: 0.75rem 0.25rem;
+    border-top: 1px solid var(--border);
+    background-color: color-mix(in oklab, var(--background) 88%, transparent);
+}
+
+/*
+ * 浪漫绮绘 · 主题呈现段。
+ *
+ * 只服务文娱志前台与该应用的弹窗：三个主题各有一个根类（`romance-modern` 不写样
+ * 式，等同现状）。色值集中在此处，组件只引用变量，因此新增主题不需要改组件里的
+ * 颜色。工业风的三色由站主指定：高亮 EDEA46、前景与次级装饰 1A160A、基础背景
+ * E5E5E5 到 EEEEEE；深色档是同一套关系在深底上的换算，高亮保持不变。
+ */
+
+/* 世界：工业风 */
+
+/*
+ * 世界主题的独立令牌，浅色与深色两套成对。组件只引用上述令牌：
+ *   bg / surface / surface-raised  页面底、基础表面、抬高的表面
+ *   fg / muted                    正文与次级文字
+ *   accent / on-accent            荧光黄与黄底上的文字
+ *   grid / tape                   疏网格线与胶带
+ *   ink / on-ink                  黑块与黑块上的文字、图标
+ */
+.romance-world,
+.romance-world-scope,
+.romance-world-modal {
+    --rw-bg: #e5e5e5;
+    --rw-surface: #eeeeee;
+    --rw-surface-raised: #eeeeee;
+    --rw-fg: #1a160a;
+    --rw-muted: color-mix(in oklab, var(--rw-fg) 64%, transparent);
+    --rw-accent: #edea46;
+    --rw-on-accent: #1a160a;
+    --rw-grid: rgba(26, 22, 10, 0.14);
+    --rw-tape: #edea46;
+    --rw-ink: #1a160a;
+    --rw-on-ink: #ffffff;
+    --rw-line-soft: color-mix(in oklab, var(--rw-fg) 22%, transparent);
+    --rw-line: color-mix(in oklab, var(--rw-fg) 55%, transparent);
+}
+
+.dark .romance-world,
+.dark .romance-world-scope,
+.dark .romance-world-modal {
+    /* 背景与表面跟随站点深色令牌（纯深黑灰），不使用棕褐色铺底。 */
+    --rw-bg: var(--background);
+    --rw-surface: var(--card);
+    --rw-surface-raised: var(--card);
+    --rw-fg: var(--foreground);
+    --rw-muted: color-mix(in oklab, var(--foreground) 62%, transparent);
+    /* 全站唯一黄色：EDEA46。 */
+    --rw-accent: #edea46;
+    --rw-on-accent: #1a160a;
+    --rw-grid: rgba(255, 255, 255, 0.06);
+    --rw-tape: #edea46;
+    --rw-ink: var(--background);
+    --rw-on-ink: #ffffff;
+    --rw-line-soft: color-mix(in oklab, var(--foreground) 20%, transparent);
+    --rw-line: color-mix(in oklab, var(--foreground) 46%, transparent);
+}
+
+.romance-world {
+    color: var(--rw-fg);
+    background-color: var(--rw-bg);
+    /* 疏网格：一条竖线一条横线，间距 120px，密度足够低，只作底纹。 */
+    background-image:
+        linear-gradient(var(--rw-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--rw-grid) 1px, transparent 1px);
+    background-size: 120px 120px;
+    background-position: -1px -1px;
+}
+
+/* 纯黄色带子：页面顶带、分割条与弹窗顶带共用，不带斜纹。 */
+.romance-world-band {
+    background-color: var(--rw-tape);
+}
+
+.romance-world-band-quiet {
+    background-color: var(--rw-tape);
+}
+
+.romance-world-surface {
+    background-color: var(--rw-surface-raised);
+}
+
+/* 磁贴：纯直角、无投影、无描边，封面直接显示。 */
+.romance-world-tile {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background-color: var(--rw-surface-raised);
+    color: var(--rw-on-ink);
+    border: none;
+    box-shadow: none;
+    outline: none;
+}
+
+.romance-world-tile:focus-visible {
+    outline: 2px solid var(--rw-accent);
+    outline-offset: 2px;
+}
+
+/* 层叠贴纸：黄色方块为黑块高度的 70%，黑色矩形叠在右下；黑块内只放标题。 */
+.romance-world-sticker {
+    position: absolute;
+    bottom: 0.5rem;
+    left: 0.9rem;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+}
+
+.romance-world-sticker-yellow {
+    position: absolute;
+    left: 0;
+    bottom: 0.4rem;
+    width: 1.4rem;
+    height: 1.4rem;
+    background-color: var(--rw-accent);
+}
+
+.romance-world-sticker-black {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 0.9rem;
+    max-width: 12rem;
+    height: 2rem;
+    padding: 0 0.25rem;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--rw-on-ink);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background-color: var(--rw-ink);
+}
+
+/* 透明字：只有极细白描边，透明度填充；不用黑色外圈。 */
+.romance-world-outline {
+    z-index: 1;
+    bottom: 0.5rem;
+    color: transparent;
+    paint-order: stroke fill;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    -webkit-text-stroke: 0.6px rgba(255, 255, 255, 0.92);
+}
+
+/* 空心标题区域轻微压暗，保证亮色封面上白描边可读。 */
+.romance-world-outline-shade {
+    z-index: 0;
+    background-image: linear-gradient(
+        to top,
+        rgba(26, 22, 10, 0.42) 0%,
+        rgba(26, 22, 10, 0.18) 55%,
+        transparent 100%
+    );
+}
+
+/* 世界主题的直角色块：筛选按钮共用。 */
+.romance-world-block {
+    padding: 0.375rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    color: var(--rw-fg);
+    background-color: var(--rw-surface);
+    transition:
+        background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard);
+}
+
+.romance-world-block:hover {
+    background-color: var(--rw-surface-raised);
+}
+
+.romance-world-block[data-active="true"] {
+    font-weight: 700;
+    color: var(--rw-on-accent);
+    background-color: var(--rw-accent);
+}
+
+.romance-world-block[data-active="true"]:hover {
+    background-color: var(--rw-accent);
+}
+
+/* 弹窗：无投影、无粗描边、直角；表面走 surface 令牌。 */
+.romance-world-modal {
+    color: var(--rw-fg);
+    background-color: var(--rw-surface);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* 属性彩带：纯矩形，黑底白字；闪层由组件按黑、黄、黑三段叠上。 */
+.romance-world-ribbon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    overflow: hidden;
+    color: var(--rw-on-ink);
+    background-color: var(--rw-ink);
+    padding: 0.4rem 0.75rem;
+}
+
+.romance-world-ribbon-sweep {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    transform-origin: left center;
+}
+
+.romance-world-ribbon-content {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+/* 底部交互区：黑底胶囊按钮，主按钮黄底黑字，次按钮表面底黑字。 */
+.romance-world-actions {
+    background-color: var(--rw-ink);
+}
+
+.romance-world-primary {
+    border: none;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--rw-accent);
+    color: var(--rw-on-accent);
+    font-weight: 700;
+}
+
+.romance-world-secondary {
+    border: none;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--rw-on-ink);
+    color: var(--rw-on-accent);
+}
+
+.dark .romance-world-secondary {
+    background-color: var(--rw-surface-raised);
+    color: var(--rw-fg);
+}
+
+/* 磁贴的进场由组件里的 Motion 负责；此处只提供网格的透视舞台。 */
+.romance-world-grid {
+    perspective: 1400px;
+}
+
+/* 异次元：二次元气质 */
+
+.romance-isekai {
+    --ri-accent: var(--palette-purple);
+    --ri-accent-soft: color-mix(in oklab, var(--palette-purple) 16%, transparent);
+    --ri-second: var(--palette-pink);
+    --ri-third: var(--palette-cyan);
+}
+
+.romance-isekai-backdrop {
+    background-image:
+        radial-gradient(
+            60% 42% at 12% 0%,
+            color-mix(in oklab, var(--ri-accent) 16%, transparent),
+            transparent 70%
+        ),
+        radial-gradient(
+            52% 38% at 92% 12%,
+            color-mix(in oklab, var(--ri-second) 14%, transparent),
+            transparent 72%
+        );
+}
+
+.romance-isekai-card {
+    border: 1px solid color-mix(in oklab, var(--ri-accent) 34%, transparent);
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--ri-third) 12%, transparent),
+        0 14px 34px -18px color-mix(in oklab, var(--ri-accent) 55%, transparent);
+    transition:
+        transform var(--duration-base) var(--ease-standard),
+        box-shadow var(--duration-base) var(--ease-standard);
+}
+
+.romance-isekai-card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--ri-third) 26%, transparent),
+        0 18px 42px -16px color-mix(in oklab, var(--ri-accent) 62%, transparent);
+}
+
+.romance-isekai-cover {
+    border: 1px solid color-mix(in oklab, var(--ri-accent) 40%, transparent);
+    box-shadow: inset 0 0 26px color-mix(in oklab, var(--ri-accent) 22%, transparent);
+}
+
+.romance-isekai-accent {
+    background-image: linear-gradient(
+        96deg,
+        var(--ri-accent) 0%,
+        var(--ri-second) 55%,
+        var(--ri-third) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .romance-world-tile,
+    .romance-isekai-card {
+        transition: none;
+    }
+
+    .romance-world-tile:hover,
+    .romance-world-tile:focus-visible,
+    .romance-isekai-card:hover {
+        transform: none;
+    }
+}
+
+/*
+ * iOS 分组列表选择器（InlinePicker / InlineMultiPicker）。
+ *
+ * 一张圆角卡片包住若干行：卡片取抬高前景（浅色白、深色 1C1C1E），行间只有一条
+ * hairline，选中态用主色写标签与勾。长列表在卡片内部滚动，不把整页撑长。
+ */
+.inline-picker-card {
+    max-height: 24rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-2xl);
+    background-color: var(--card);
+}
+
+.inline-picker-row {
+    display: flex;
+    width: 100%;
+    min-height: 3rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    transition: background-color var(--duration-base) var(--ease-standard);
+}
+
+.inline-picker-row:last-child {
+    border-bottom: 0;
+}
+
+.inline-picker-row:hover {
+    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+}
+
+.inline-picker-row:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.inline-picker-label {
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.35;
+}
+
+.inline-picker-description {
+    display: block;
+    margin-top: 0.125rem;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+.inline-picker-row-active .inline-picker-label,
+.inline-picker-check {
+    color: var(--primary);
+}
+
+.inline-picker-check {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inline-picker-row {
+        transition: none;
+    }
+}
+
+/*
+ * iOS 滚轮选择器（WheelPicker）。
+ *
+ * 吸附交给浏览器（`scroll-snap-type`），组件只负责中心带、渐变遮罩与逐行的透视
+ * 缩放。滚动条隐藏；上下遮罩取当前所在表面的颜色（默认卡片色，放在其他底色上时
+ * 调用方可以用 `--wheel-mask` 覆盖）。
+ */
+.wheel-picker {
+    --wheel-mask: var(--card);
+    position: relative;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+}
+
+.wheel-picker__viewport {
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.wheel-picker__viewport::-webkit-scrollbar {
+    display: none;
+}
+
+.wheel-picker__band {
+    position: absolute;
+    z-index: 0;
+    top: 50%;
+    right: 0.5rem;
+    left: 0.5rem;
+    height: 44px;
+    border-radius: var(--radius-lg);
+    background-color: color-mix(in oklab, var(--muted) 72%, transparent);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.wheel-picker__row {
+    display: flex;
+    height: 44px;
+    scroll-snap-align: center;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted-foreground);
+    font-size: 0.9375rem;
+    line-height: 1;
+    cursor: pointer;
+    will-change: transform, opacity;
+    transform-origin: center center;
+}
+
+.wheel-picker__row-active {
+    color: var(--foreground);
+    font-weight: 600;
+}
+
+.wheel-picker__row-disabled {
+    cursor: not-allowed;
+    opacity: 0.35;
+}
+
+.wheel-picker__mask {
+    position: absolute;
+    z-index: 20;
+    right: 0;
+    left: 0;
+    height: calc(50% - 22px);
+    pointer-events: none;
+}
+
+.wheel-picker__mask-top {
+    top: 0;
+    background-image: linear-gradient(to bottom, var(--wheel-mask), transparent);
+}
+
+.wheel-picker__mask-bottom {
+    bottom: 0;
+    background-image: linear-gradient(to top, var(--wheel-mask), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wheel-picker__viewport {
+        scroll-behavior: auto;
+    }
+
+    .wheel-picker__row {
+        will-change: auto;
+    }
+}
+
+/*
+ * 世界的纸张：海报按 Yohaku 的纸张层叠方式做边（低饱和的双层投影 + 内缘高光），
+ * 配合做旧颗粒与暗角；两档主题的投影分开给。
+ */
+.romance-world-paper {
+    position: relative;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+.dark .romance-world-paper {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+
+/* 做旧：颗粒与暗角。两层点阵叠出细噪点，边缘再压一圈渐变。 */
+.romance-world-age::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        radial-gradient(rgba(26, 22, 10, 0.22) 0.6px, transparent 0.7px),
+        radial-gradient(rgba(255, 255, 255, 0.1) 0.6px, transparent 0.7px);
+    background-size: 3px 3px, 4px 4px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    opacity: 0.55;
+}
+
+.romance-world-age::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+        radial-gradient(120% 85% at 18% 0%, transparent 42%, rgba(26, 22, 10, 0.3) 100%),
+        linear-gradient(180deg, rgba(26, 22, 10, 0.16), transparent 22%);
+}
+
+.dark .romance-world-age::before {
+    background:
+        radial-gradient(120% 85% at 18% 0%, transparent 42%, rgba(0, 0, 0, 0.5) 100%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent 24%);
+}
+
+/*
+ * 浪漫绮绘 · 筛选栏。
+ *
+ * 独立段：只服务 `components/site/romance-filter-bar.tsx`，不改上面的主题段。
+ * 默认主题沿用控制台/前台的语义 token；`theme="world"` 时把共享分段选择器的灰底
+ * 胶囊压成黄黑直角色块：分段选择器把底色与圆角写在行内样式里，因此此处用
+ * `!important` 覆盖，且全部选择器都以 `.romance-filter-` 开头，不外溢。
+ */
+.romance-filter-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.romance-filter-top {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.romance-filter-segmented {
+    width: 100%;
+}
+
+.romance-filter-search {
+    position: relative;
+    width: 100%;
+}
+
+.romance-filter-search-input {
+    height: 2.5rem;
+    padding-left: 2.25rem;
+    padding-right: 2.25rem;
+}
+
+.romance-filter-search-icon {
+    position: absolute;
+    top: 50%;
+    left: 0.75rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    transform: translateY(-50%);
+    color: var(--muted-foreground);
+    pointer-events: none;
+}
+
+.romance-filter-search-clear {
+    position: absolute;
+    top: 50%;
+    right: 0.375rem;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    transform: translateY(-50%);
+    color: var(--muted-foreground);
+    border-radius: calc(infinity * 1px);
+}
+
+.romance-filter-search-clear:hover {
+    color: var(--foreground);
+    background-color: var(--muted);
+}
+
+.romance-filter-main {
+    display: none;
+}
+
+.romance-filter-secondary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.romance-filter-blocks {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.romance-filter-blocks-caption {
+    flex: none;
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
+    color: var(--muted-foreground);
+}
+
+.romance-filter-scroll {
+    display: flex;
+    gap: 0.375rem;
+    min-width: 0;
+    max-width: 100%;
+    padding-block: 0.125rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.romance-filter-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.romance-filter-block {
+    flex: none;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    color: var(--muted-foreground);
+    background-color: var(--muted);
+    border-radius: 0;
+    white-space: nowrap;
+    transition:
+        background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard);
+}
+
+.romance-filter-block:hover {
+    color: var(--foreground);
+}
+
+.romance-filter-block[data-active="true"] {
+    font-weight: 700;
+    color: var(--background);
+    background-color: var(--foreground);
+}
+
+.romance-filter-clear {
+    align-self: flex-start;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+    border: 1px solid var(--border);
+    border-radius: 0;
+}
+
+.romance-filter-clear:hover {
+    color: var(--foreground);
+    background-color: var(--muted);
+}
+
+.romance-filter-mobile {
+    display: block;
+}
+
+.romance-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2.5rem;
+    padding-inline: 0.875rem;
+    font-size: 0.8125rem;
+    color: var(--foreground);
+    background-color: var(--card);
+    border-radius: calc(infinity * 1px);
+}
+
+.romance-filter-toggle-icon {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.romance-filter-toggle-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding-inline: 0.25rem;
+    font-size: 0.625rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--background);
+    background-color: var(--foreground);
+    border-radius: calc(infinity * 1px);
+}
+
+.romance-filter-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-top: 0.75rem;
+    overflow: hidden;
+}
+
+@media (min-width: 768px) {
+    .romance-filter-top {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .romance-filter-kind {
+        width: 26rem;
+        flex: none;
+    }
+
+    .romance-filter-recommendation {
+        width: 18rem;
+        flex: none;
+    }
+
+    .romance-filter-status {
+        width: 28rem;
+        flex: none;
+    }
+
+    .romance-filter-search {
+        width: 20rem;
+        flex: none;
+    }
+
+    .romance-filter-main {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 0.75rem 1rem;
+    }
+
+    .romance-filter-mobile {
+        display: none;
+    }
+
+    .romance-filter-inline {
+        width: auto;
+    }
+}
+
+.romance-filter-block {
+    color: var(--rw-ink);
+    background-color: color-mix(in oklab, var(--rw-ink) 8%, transparent);
+}
+
+.romance-filter-world .romance-filter-block:hover {
+    color: var(--rw-ink);
+    background-color: color-mix(in oklab, var(--rw-ink) 16%, transparent);
+}
+
+.romance-filter-world .romance-filter-block[data-active="true"] {
+    color: var(--rw-ink);
+    background-color: var(--rw-highlight);
+}
+
+.romance-filter-world .romance-filter-blocks-caption {
+    font-family: var(--app-font-sans);
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--rw-muted);
+}
+
+.romance-filter-world .romance-filter-search-input {
+    border: 0;
+    border-radius: 0;
+    background-color: color-mix(in oklab, var(--rw-ink) 8%, transparent);
+    color: var(--rw-ink);
+}
+
+.romance-filter-world .romance-filter-search-input::placeholder {
+    color: var(--rw-muted);
+}
+
+.romance-filter-world .romance-filter-search-input:focus-visible {
+    --tw-ring-color: var(--rw-highlight);
+    outline: 1px solid var(--rw-highlight);
+}
+
+.romance-filter-world .romance-filter-search-icon,
+.romance-filter-world .romance-filter-search-clear {
+    color: var(--rw-muted);
+}
+
+.romance-filter-world .romance-filter-search-clear:hover {
+    color: var(--rw-ink);
+    background-color: color-mix(in oklab, var(--rw-ink) 12%, transparent);
+}
+
+.romance-filter-world .romance-filter-toggle {
+    border-radius: 0;
+    color: var(--rw-ink);
+    background-color: color-mix(in oklab, var(--rw-ink) 8%, transparent);
+}
+
+.romance-filter-world .romance-filter-toggle-count {
+    border-radius: 0;
+    color: var(--rw-ink);
+    background-color: var(--rw-highlight);
+}
+
+.romance-filter-world .romance-filter-clear {
+    border: 1px solid color-mix(in oklab, var(--rw-ink) 55%, transparent);
+    color: var(--rw-ink);
+}
+
+.romance-filter-world .romance-filter-clear:hover {
+    color: var(--rw-ink);
+    background-color: var(--rw-highlight);
+}
+
+/*
+ * 异次元主题前台（RomanceIsekaiView）。
+ *
+ * 暖色漫画感：米黄网点纸底、橙粉高亮、粗描边卡片和右下错位阴影。颜色全部从
+ * 既有语义 token 与调色板变量混出，浅深两套只改纸底与阴影强度，不改结构。
+ * 前缀收在本组件范围 `.romance-isekai-view-*`，不碰异次元主题的既有类。
+ */
+.romance-isekai-view {
+    --riv-paper: color-mix(in oklab, var(--background) 84%, var(--palette-orange) 16%);
+    --riv-card: color-mix(in oklab, var(--card) 86%, var(--palette-orange) 14%);
+    --riv-ink: var(--foreground);
+    --riv-accent: var(--palette-orange);
+    --riv-pink: var(--palette-pink);
+    --riv-yellow: var(--palette-yellow);
+    --riv-line: color-mix(in oklab, var(--foreground) 24%, transparent);
+    --riv-shadow: color-mix(in oklab, var(--foreground) 16%, transparent);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    border-radius: var(--radius-3xl);
+    color: var(--riv-ink);
+    background-color: var(--riv-paper);
+    background-image:
+        radial-gradient(
+            var(--riv-line) 1px,
+            transparent 1px
+        ),
+        radial-gradient(
+            120% 70% at 100% 0%,
+            color-mix(in oklab, var(--riv-pink) 28%, transparent),
+            transparent 70%
+        );
+    background-size: 14px 14px, 100% 100%;
+}
+
+.dark .romance-isekai-view {
+    --riv-paper: color-mix(in oklab, var(--background) 88%, var(--palette-orange) 12%);
+    --riv-card: color-mix(in oklab, var(--card) 88%, var(--palette-orange) 12%);
+    --riv-line: color-mix(in oklab, var(--foreground) 30%, transparent);
+    --riv-shadow: color-mix(in oklab, var(--background) 60%, var(--foreground) 40%);
+}
+
+.romance-isekai-view-hero {
+    position: relative;
+    max-width: 40rem;
+}
+
+.romance-isekai-view-eyebrow {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--riv-line);
+    border-radius: var(--radius-sm);
+    background-color: var(--riv-yellow);
+    color: color-mix(in oklab, var(--riv-ink) 92%, transparent);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    transform: rotate(-2deg);
+}
+
+.romance-isekai-view-title {
+    margin-top: 0.75rem;
+    font-family: var(--app-font-heading, inherit);
+    font-size: clamp(2rem, 7vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    text-shadow: 0.045em 0.045em 0 color-mix(in oklab, var(--riv-pink) 55%, transparent);
+}
+
+.romance-isekai-view-copy {
+    max-width: 34rem;
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    color: color-mix(in oklab, var(--riv-ink) 72%, transparent);
+}
+
+.romance-isekai-view-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1.75rem;
+}
+
+@media (min-width: 48rem) {
+    .romance-isekai-view-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.25rem;
+    }
+}
+
+.romance-isekai-view-card {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+    border: 2px solid var(--riv-line);
+    border-radius: var(--radius-2xl);
+    background-color: var(--riv-card);
+    box-shadow: 3px 3px 0 var(--riv-shadow);
+    text-align: left;
+    transition:
+        transform var(--duration-base) var(--ease-standard),
+        box-shadow var(--duration-base) var(--ease-standard);
+}
+
+.romance-isekai-view-card:hover {
+    transform: translateY(-4px) rotate(-0.4deg);
+    box-shadow: 5px 6px 0 var(--riv-shadow);
+}
+
+.romance-isekai-view-card:active {
+    transform: translateY(-1px);
+    box-shadow: 2px 2px 0 var(--riv-shadow);
+}
+
+.romance-isekai-view-card:focus-visible {
+    outline: 2px solid var(--riv-accent);
+    outline-offset: 3px;
+}
+
+.romance-isekai-view-cover {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 3 / 4;
+    background-color: var(--muted);
+}
+
+.romance-isekai-view-cover-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: saturate(1.06) contrast(1.03);
+}
+
+.romance-isekai-view-cover-fallback {
+    position: absolute;
+    inset: 0;
+    background-image:
+        radial-gradient(
+            70% 55% at 30% 20%,
+            color-mix(in oklab, var(--riv-pink) 48%, transparent),
+            transparent 70%
+        ),
+        linear-gradient(
+            145deg,
+            color-mix(in oklab, var(--riv-accent) 38%, var(--riv-card)),
+            color-mix(in oklab, var(--riv-pink) 30%, var(--riv-card))
+        );
+}
+
+.romance-isekai-view-kind {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.0625rem 0.375rem;
+    border: 1px solid var(--riv-line);
+    border-radius: var(--radius-sm);
+    background-color: var(--riv-yellow);
+    color: var(--riv-ink);
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    transform: rotate(-2deg);
+}
+
+.romance-isekai-view-rating {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1875rem;
+    padding: 0.0625rem 0.375rem;
+    border: 1px solid var(--riv-line);
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in oklab, var(--background) 88%, transparent);
+    color: var(--riv-ink);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    backdrop-filter: blur(4px);
+}
+
+.romance-isekai-view-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.75rem 0.8125rem 1rem;
+}
+
+.romance-isekai-view-name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.romance-isekai-view-meta {
+    min-height: 1em;
+    overflow: hidden;
+    color: color-mix(in oklab, var(--riv-ink) 62%, transparent);
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.romance-isekai-view-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.125rem;
+}
+
+.romance-isekai-view-genre {
+    padding: 0.03125rem 0.375rem;
+    border: 1px solid var(--riv-line);
+    border-radius: 999px;
+    color: color-mix(in oklab, var(--riv-ink) 72%, transparent);
+    font-size: 0.625rem;
+    line-height: 1.5;
+}
+
+.romance-isekai-view-empty {
+    margin-top: 1.75rem;
+    padding: 2.5rem 1rem;
+    border: 1px dashed var(--riv-line);
+    border-radius: var(--radius-2xl);
+    color: color-mix(in oklab, var(--riv-ink) 60%, transparent);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .romance-isekai-view-card {
+        transition: none;
+    }
+
+    .romance-isekai-view-card:hover,
+    .romance-isekai-view-card:active {
+        transform: none;
+    }
+}
+
+/*
+ * 页面设计的主题选择卡（RomanceThemePreview）。
+ *
+ * OAuth 选择行式：左侧 CSS 缩略、中间名称与描述、右侧选中圆点。三张卡共用结构，
+ * 只用 data-theme 切换缩略图的配色与形状；选中态用主色描边与实心勾，禁用整组降透明。
+ */
+.romance-theme-preview {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.romance-theme-preview-card {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background-color: var(--card);
+    text-align: left;
+    transition:
+        background-color var(--duration-base) var(--ease-standard),
+        border-color var(--duration-base) var(--ease-standard),
+        box-shadow var(--duration-base) var(--ease-standard);
+}
+
+.romance-theme-preview-card:hover {
+    background-color: color-mix(in oklab, var(--card) 82%, var(--muted));
+}
+
+.romance-theme-preview-card:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.romance-theme-preview-card[data-active] {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.romance-theme-preview-card:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.romance-theme-preview-thumb {
+    position: relative;
+    display: block;
+    width: 5rem;
+    height: 3.5rem;
+    flex-shrink: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background-color: var(--muted);
+}
+
+.romance-theme-preview-thumb-bar {
+    position: absolute;
+    top: 0.4rem;
+    left: 0.4rem;
+    width: 1.75rem;
+    height: 0.3rem;
+    border-radius: 999px;
+    background-color: var(--primary);
+}
+
+.romance-theme-preview-thumb-line {
+    position: absolute;
+    right: 0.4rem;
+    left: 0.4rem;
+    height: 0.2rem;
+    border-radius: 999px;
+    background-color: var(--foreground);
+    opacity: 0.18;
+}
+
+.romance-theme-preview-thumb-line:nth-of-type(2) {
+    top: 1.25rem;
+}
+
+.romance-theme-preview-thumb-line:nth-of-type(3) {
+    top: 1.75rem;
+    right: 1.6rem;
+}
+
+.romance-theme-preview-thumb-line:nth-of-type(4) {
+    top: 2.25rem;
+    right: 2.2rem;
+}
+
+.romance-theme-preview-card[data-theme="modern"] .romance-theme-preview-thumb {
+    background-color: var(--card);
+}
+
+.romance-theme-preview-card[data-theme="isekai"] .romance-theme-preview-thumb {
+    background-image:
+        radial-gradient(
+            circle at 22% 26%,
+            color-mix(in oklab, var(--palette-yellow) 85%, transparent) 0 0.12rem,
+            transparent 0.13rem
+        ),
+        radial-gradient(
+            120% 90% at 12% 0%,
+            color-mix(in oklab, var(--palette-pink) 55%, transparent),
+            transparent 68%
+        ),
+        linear-gradient(
+            145deg,
+            color-mix(in oklab, var(--palette-orange) 45%, var(--card)),
+            color-mix(in oklab, var(--palette-pink) 38%, var(--card))
+        );
+}
+
+.romance-theme-preview-card[data-theme="isekai"] .romance-theme-preview-thumb-bar {
+    background-color: var(--palette-yellow);
+}
+
+.romance-theme-preview-card[data-theme="isekai"] .romance-theme-preview-thumb-line {
+    opacity: 0.42;
+}
+
+.romance-theme-preview-card[data-theme="world"] .romance-theme-preview-thumb {
+    background-color: color-mix(in oklab, var(--foreground) 78%, var(--background));
+    background-image:
+        linear-gradient(
+            color-mix(in oklab, var(--background) 22%, transparent) 1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            90deg,
+            color-mix(in oklab, var(--background) 22%, transparent) 1px,
+            transparent 1px
+        );
+    background-size: 0.6rem 0.6rem;
+}
+
+.romance-theme-preview-card[data-theme="world"] .romance-theme-preview-thumb-bar {
+    width: 2.5rem;
+    background-color: var(--palette-yellow);
+}
+
+.romance-theme-preview-card[data-theme="world"] .romance-theme-preview-thumb-line {
+    opacity: 0.5;
+}
+
+.romance-theme-preview-text {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1875rem;
+}
+
+.romance-theme-preview-name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.romance-theme-preview-description {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1.45;
+}
+
+.romance-theme-preview-check {
+    display: grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: transparent;
+    transition:
+        background-color var(--duration-base) var(--ease-standard),
+        border-color var(--duration-base) var(--ease-standard);
+}
+
+.romance-theme-preview-check[data-checked] {
+    border-color: var(--primary);
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .romance-theme-preview-card,
+    .romance-theme-preview-check {
+        transition: none;
+    }
+}
+
+/* 世界弹层的遮罩与关闭按钮：颜色取主题令牌，深浅两套自动跟随。 */
+.romance-world-scrim {
+    background-color: color-mix(in oklab, var(--rw-bg) 55%, transparent);
+}
+
+.romance-world-close {
+    color: var(--rw-on-ink);
+    background-color: color-mix(in oklab, var(--rw-ink) 65%, transparent);
+    transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.romance-world-close:hover {
+    background-color: color-mix(in oklab, var(--rw-ink) 82%, transparent);
+}
+
+/*
+ * 异次元主题整页。
+ *
+ * 本段只作用于 `.romance-isekai-page-*` 前缀，不改动浪漫绮绘既有段落。
+ * 浅色是暖纸加网点，深色降饱和并保留同一套语义令牌；粗描边、错位阴影与贴纸标签
+ * 取漫画分镜的观感，正文仍按正常字距与行高排，不用负字距，也不按视口直接缩放字体。
+ */
+
+.romance-isekai-page {
+    --rip-paper: color-mix(in oklab, var(--background) 88%, var(--palette-orange) 12%);
+    --rip-panel: color-mix(in oklab, var(--card) 90%, var(--palette-yellow) 10%);
+    --rip-ink: var(--foreground);
+    --rip-line: color-mix(in oklab, var(--foreground) 32%, transparent);
+    --rip-dot: color-mix(in oklab, var(--foreground) 12%, transparent);
+    --rip-shadow: color-mix(in oklab, var(--foreground) 20%, transparent);
+    --rip-accent: var(--palette-orange);
+    --rip-pink: var(--palette-pink);
+    --rip-yellow: var(--palette-yellow);
+    position: relative;
+    isolation: isolate;
+    max-width: 76rem;
+    margin-inline: auto;
+    padding: 1.25rem 1rem 3rem;
+    color: var(--rip-ink);
+    background-color: var(--rip-paper);
+    background-image: radial-gradient(var(--rip-dot) 1px, transparent 1px);
+    background-size: 13px 13px;
+}
+
+.dark .romance-isekai-page {
+    --rip-paper: color-mix(in oklab, var(--background) 94%, var(--palette-orange) 6%);
+    --rip-panel: color-mix(in oklab, var(--card) 92%, var(--palette-orange) 8%);
+    --rip-line: color-mix(in oklab, var(--foreground) 26%, transparent);
+    --rip-dot: color-mix(in oklab, var(--foreground) 9%, transparent);
+    --rip-shadow: color-mix(in oklab, #000000 55%, transparent);
+}
+
+@media (min-width: 48rem) {
+    .romance-isekai-page {
+        padding: 2rem 2rem 4rem;
+    }
+}
+
+/* 异次元 hero                                                              */
+
+.romance-isekai-page-hero {
+    position: relative;
+    display: grid;
+    gap: 1.75rem;
+    overflow: hidden;
+    padding: 1.5rem;
+    border: 2px solid var(--rip-line);
+    border-radius: var(--radius-3xl);
+    background-color: var(--rip-panel);
+    box-shadow: 6px 6px 0 var(--rip-shadow);
+}
+
+@media (min-width: 48rem) {
+    .romance-isekai-page-hero {
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+        align-items: center;
+        gap: 2rem;
+        padding: 2.25rem;
+    }
+}
+
+.romance-isekai-page-hero-lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.45;
+    background-image: repeating-conic-gradient(
+        from 200deg at 108% 8%,
+        transparent 0deg 5deg,
+        color-mix(in oklab, var(--rip-accent) 18%, transparent) 5deg 6deg
+    );
+    -webkit-mask-image: radial-gradient(closest-side, transparent 20%, #000 95%);
+    mask-image: radial-gradient(closest-side, transparent 20%, #000 95%);
+}
+
+.romance-isekai-page-hero-main {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+}
+
+.romance-isekai-page-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.6rem;
+    border: 2px solid var(--rip-line);
+    background-color: var(--rip-yellow);
+    color: color-mix(in oklab, var(--rip-ink) 92%, #000000);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    transform: rotate(-2deg);
+    box-shadow: 2px 2px 0 var(--rip-shadow);
+}
+
+.romance-isekai-page-title {
+    margin-top: 1rem;
+    font-size: 2.25rem;
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--rip-ink);
+    text-shadow: 3px 3px 0 color-mix(in oklab, var(--rip-pink) 52%, transparent);
+}
+
+@media (min-width: 48rem) {
+    .romance-isekai-page-title {
+        font-size: 3.5rem;
+    }
+}
+
+.romance-isekai-page-subtitle {
+    max-width: 38rem;
+    margin-top: 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    color: color-mix(in oklab, var(--rip-ink) 72%, transparent);
+}
+
+.romance-isekai-page-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.75rem;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px dashed var(--rip-line);
+}
+
+.romance-isekai-page-stat {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.romance-isekai-page-stat dt {
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    color: color-mix(in oklab, var(--rip-ink) 62%, transparent);
+}
+
+.romance-isekai-page-stat dd {
+    font-family: var(--app-font-sans);
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--rip-ink);
+}
+
+.romance-isekai-page-intros {
+    display: grid;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+}
+
+.romance-isekai-page-intro {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--rip-line);
+    border-radius: var(--radius-xl);
+    background-color: color-mix(in oklab, var(--rip-panel) 82%, transparent);
+}
+
+.romance-isekai-page-intro-label {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: color-mix(in oklab, var(--rip-ink) 88%, transparent);
+}
+
+.romance-isekai-page-intro-copy {
+    min-width: 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: color-mix(in oklab, var(--rip-ink) 68%, transparent);
+}
+
+/* 封面拼贴：纯装饰，屏幕阅读器忽略。 */
+.romance-isekai-page-collage {
+    position: relative;
+    display: none;
+    min-height: 16rem;
+}
+
+@media (min-width: 48rem) {
+    .romance-isekai-page-collage {
+        display: block;
+    }
+}
+
+.romance-isekai-page-collage-panel {
+    position: absolute;
+    top: calc(8% + var(--isekai-panel, 0) * 18%);
+    left: calc(6% + var(--isekai-panel, 0) * 22%);
+    width: 52%;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border: 2px solid var(--rip-line);
+    border-radius: var(--radius-2xl);
+    background-color: var(--rip-panel);
+    box-shadow: 5px 6px 0 var(--rip-shadow);
+    transform: rotate(calc((var(--isekai-panel, 0) - 1) * 4deg));
+}
+
+.romance-isekai-page-collage-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 筛选区                                                                   */
+
+.romance-isekai-page-filters,
+.romance-isekai-page-results {
+    margin-top: 1.75rem;
+}
+
+.romance-isekai-page-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 1rem;
+    padding-inline: 0.25rem;
+}
+
+.romance-isekai-page-section-head h2 {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--rip-ink);
+}
+
+.romance-isekai-page-section-head p {
+    font-size: 0.75rem;
+    color: color-mix(in oklab, var(--rip-ink) 60%, transparent);
+}
+
+.romance-isekai-page-filters {
+    padding: 1rem;
+    border: 2px solid var(--rip-line);
+    border-radius: var(--radius-3xl);
+    background-color: var(--rip-panel);
+    box-shadow: 4px 4px 0 var(--rip-shadow);
+}
+
+@media (min-width: 48rem) {
+    .romance-isekai-page-filters {
+        padding: 1.25rem 1.5rem;
+    }
+}
+
+.romance-isekai-page-filter-bar {
+    margin-top: 0.85rem;
+}
+
+/* 作品网格：复用 romance-isekai-view，仅隐藏内嵌 hero。 */
+.romance-isekai-page-grid {
+    margin-top: 1rem;
+}
+
+.romance-isekai-page-grid .romance-isekai-view {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    background-image: none;
+    overflow: visible;
+}
+
+.romance-isekai-page-grid .romance-isekai-view-hero {
+    display: none;
+}
+
+.romance-isekai-page-grid .romance-isekai-view-grid {
+    margin-top: 0;
+}
+
+.romance-isekai-page-count {
+    font-family: var(--app-font-sans);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: color-mix(in oklab, var(--rip-ink) 55%, transparent);
+}
+
+/* 空态与加载更多                                                            */
+
+.romance-isekai-page-empty {
+    margin-top: 1rem;
+    padding: 2.5rem 1.5rem;
+    border: 2px dashed var(--rip-line);
+    border-radius: var(--radius-3xl);
+    background-color: color-mix(in oklab, var(--rip-panel) 78%, transparent);
+    text-align: center;
+}
+
+.romance-isekai-page-empty-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--rip-ink);
+}
+
+.romance-isekai-page-empty-copy {
+    margin-top: 0.4rem;
+    font-size: 0.8125rem;
+    color: color-mix(in oklab, var(--rip-ink) 62%, transparent);
+}
+
+.romance-isekai-page-more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+}
+
+.romance-isekai-page-more p {
+    font-size: 0.75rem;
+    color: color-mix(in oklab, var(--rip-ink) 58%, transparent);
+}
+
+.romance-isekai-page-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 1.1rem;
+    border: 2px solid var(--rip-line);
+    border-radius: 9999px;
+    background-color: var(--rip-accent);
+    color: color-mix(in oklab, var(--rip-ink) 96%, #000000);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    box-shadow: 3px 3px 0 var(--rip-shadow);
+    transition:
+        transform var(--duration-fast) var(--ease-standard),
+        box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.romance-isekai-page-button:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 5px 0 var(--rip-shadow);
+}
+
+.romance-isekai-page-button:active {
+    transform: translate(1px, 1px);
+    box-shadow: 2px 2px 0 var(--rip-shadow);
+}
+
+.romance-isekai-page-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+}
+
+/* 页尾                                                                     */
+
+.romance-isekai-page-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-top: 2.5rem;
+    padding-top: 1.25rem;
+    border-top: 2px dashed var(--rip-line);
+    font-size: 0.75rem;
+    color: color-mix(in oklab, var(--rip-ink) 62%, transparent);
+}
+
+.romance-isekai-page-foot-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: color-mix(in oklab, var(--rip-ink) 82%, transparent);
+}
+
+.romance-isekai-page-foot-link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    color: color-mix(in oklab, var(--rip-ink) 78%, transparent);
+}
+
+.romance-isekai-page-foot-link:hover {
+    color: var(--rip-ink);
+}
+
+/* 减弱动效：按钮与卡片的位移动画随全局令牌缩短，只去掉按压回弹。 */
+@media (prefers-reduced-motion: reduce) {
+    .romance-isekai-page-button:hover,
+    .romance-isekai-page-button:active {
+        transform: none;
+    }
+}
+
+
+/*
+ * 通用分段选择器（SegmentedPicker / SegmentedLinkTabs）。
+ *
+ * 两种形态共用上述容器与原子；任何页面都不得再写另一套外观。
+ * 浅色保留既有取值（容器 12% 中性灰、高亮取 Card 前景 + 柔和投影）；
+ * 夜间按规格覆盖为 24% 容器、27% 白色高亮，普通原子文字直接用夜间前景色，
+ * 不降透明、不换色。悬停不改变任何背景或文字。
+ */
+.segmented-picker {
+    background-color: rgba(118, 118, 128, 0.12);
+}
+
+.dark .segmented-picker {
+    background-color: rgba(118, 118, 128, 0.24);
+}
+
+.segmented-picker__atom {
+    height: 44px;
+    padding: 5px 4px;
+    color: var(--muted-foreground);
+    background-color: transparent;
+    border-radius: calc(infinity * 1px);
+}
+
+@media (min-width: 48rem) {
+    .segmented-picker__atom {
+        height: 36px;
+        padding: 2px 8px;
+        font-size: 13px;
+    }
+
+    .segmented-picker {
+        height: 40px;
+    }
+}
+
+.dark .segmented-picker__atom {
+    color: var(--foreground);
+}
+
+.segmented-picker__atom[aria-selected="true"] {
+    color: var(--foreground);
+}
+
+.segmented-picker__indicator {
+    background-color: var(--card);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.dark .segmented-picker__indicator {
+    background-color: rgba(255, 255, 255, 0.27);
+    box-shadow: none;
+}
+
+/*
+ * 「世界」主题变体：浪漫绮绘的黄黑直角色块。
+ *
+ * 只改外观，不改键盘/布局语义；仍然使用同一套 SegmentedPicker 组件与同一套
+ * aria/滑块动画。黄黑取值来自 `.romance-world` 的局部令牌。
+ */
+.segmented-picker--world {
+    --segmented-ink: var(--rw-ink, var(--foreground));
+    --segmented-highlight: var(--rw-highlight, var(--palette-yellow));
+    height: auto !important;
+    padding: 0 !important;
+    gap: 2px !important;
+    border-radius: 0 !important;
+    background-color: transparent !important;
+    justify-content: flex-start !important;
+}
+
+.segmented-picker--world .segmented-picker__atom {
+    height: 2.25rem !important;
+    flex: 0 0 auto !important;
+    padding-inline: 0.75rem !important;
+    padding-block: 0 !important;
+    border-radius: 0 !important;
+    color: var(--segmented-ink) !important;
+    font-size: 0.75rem !important;
+    letter-spacing: 0.04em;
+    background-color: color-mix(in oklab, var(--segmented-ink) 8%, transparent);
+}
+
+.segmented-picker--world .segmented-picker__atom[aria-selected="true"] {
+    color: var(--segmented-ink) !important;
+    font-weight: 700;
+    background-color: var(--segmented-highlight) !important;
+}
+
+.segmented-picker--world .segmented-picker__indicator {
+    border-radius: 0 !important;
+    background-color: var(--segmented-highlight) !important;
+    box-shadow: none !important;
+}
+
+/*
+ * 移动端底部抽屉（MobileSheet）与抽屉内三行下拉选项卡。
+ *
+ * 只在 <md 出现；面板最多 85dvh，从底部上浮，顶部两角 38px 圆角，底部吃安全区。
+ * 所有表面、按钮、阴影都走语义令牌；内容区独立滚动，背景由组件锁定。
+ */
+.mobile-sheet__scrim {
+    background-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+}
+
+/* 右侧抽屉在移动端的形态：固定 85dvh，让顶部落在屏幕约 15% 处。 */
+.mobile-sheet__panel.mobile-sheet--drawer {
+    height: 85dvh;
+    max-height: 85dvh;
+}
+
+.mobile-sheet__panel {
+    --mobile-sheet-shadow: 0 15px 50px color-mix(in oklab, var(--foreground) 18%, transparent);
+    position: relative;
+    display: flex;
+    width: 100%;
+    max-height: 85dvh;
+    flex-direction: column;
+    padding: 0;
+    border-radius: 2.375rem 2.375rem 0 0;
+    background-color: var(--card);
+    box-shadow: var(--mobile-sheet-shadow);
+}
+
+.dark .mobile-sheet__panel {
+    --mobile-sheet-shadow: 0 15px 50px color-mix(in oklab, var(--background) 65%, transparent);
+}
+
+.mobile-sheet__handle {
+    width: 3.75rem;
+    height: 0.25rem;
+    flex-shrink: 0;
+    margin: 0.5rem auto 0;
+    border-radius: 2px;
+    background-color: var(--border);
+}
+
+.mobile-sheet__header {
+    display: flex;
+    height: 4.375rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    padding-inline: 1rem;
+}
+
+.mobile-sheet__leading,
+.mobile-sheet__trailing,
+.mobile-sheet__leading-spacer {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 999px;
+}
+
+.mobile-sheet__leading {
+    background-color: color-mix(in oklab, var(--muted-foreground) 16%, transparent);
+    color: var(--foreground);
+}
+
+.mobile-sheet__trailing {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+}
+
+.mobile-sheet__trailing:disabled {
+    opacity: 0.5;
+}
+
+.mobile-sheet__leading-spacer {
+    visibility: hidden;
+}
+
+.mobile-sheet__heading {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.mobile-sheet__title {
+    width: 100%;
+    max-width: 16.6875rem;
+    height: 1.375rem;
+    overflow: hidden;
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.375rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mobile-sheet__description {
+    width: 100%;
+    max-width: 16.6875rem;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mobile-sheet__content {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-sheet-select {
+    background-color: var(--card);
+}
+
+.mobile-sheet-select__trigger {
+    display: flex;
+    width: 100%;
+    min-height: 3.25rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+}
+
+.mobile-sheet-select__label {
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+}
+
+.mobile-sheet-select__value {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.mobile-sheet-select__chevron {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+    transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.mobile-sheet-select__chevron--open {
+    transform: rotate(180deg);
+}
+
+.mobile-sheet-select__option {
+    display: flex;
+    width: 100%;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+}
+
+.mobile-sheet-select__option:last-child {
+    border-bottom: 0;
+}
+
+.mobile-sheet-select__option-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mobile-sheet-select__chevron {
+        transition: none;
+    }
+}
+
+/* 全屏媒体始终使用暗色舞台，独立于页面深浅主题。 */
+:root {
+  --lightbox-scrim: oklch(0 0 0 / 92%);
+  --lightbox-foreground: oklch(1 0 0);
+  --nav-hover: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+header[data-nav-mode] button[data-slot="button"]:not(:disabled) {
+  color: var(--foreground);
+}
+header[data-nav-mode] button[data-slot="button"]:not(:disabled):is(:hover, [aria-expanded="true"]) {
+  background-color: var(--nav-hover);
+}
+
+header[data-nav-mode] a[aria-current] {
+  background-color: var(--nav-hover);
+}
+
+:root {
+    --form-control-height: 2rem;
+    --form-control-compact-max: 16rem;
+    --form-control-compact: 100%;
+    --form-label-width: 12rem;
+}
+
+@media (min-width: 40rem) {
+    :root {
+        --form-control-compact: var(--form-control-compact-max);
+    }
+}
+
+@layer base {
+    :where(select:not([multiple], [size], [data-slot])) {
+        width: var(--form-control-compact);
+        max-width: 100%;
+        min-height: var(--form-control-height);
+        border: 1px solid var(--input);
+        border-radius: var(--radius-lg);
+        background-color: var(--background);
+        padding-inline: 0.625rem;
+    }
+
+    :where(select:not([multiple], [size], [data-slot])):focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    .form-field {
+        container-type: inline-size;
+    }
+
+    .form-field-row {
+        display: grid;
+        align-items: start;
+        gap: 0.5rem;
+        --form-control-compact: 100%;
+    }
+
+    @container (min-width: 30rem) {
+        .form-field[data-width="compact"] .form-field-control {
+            width: min(100%, var(--form-control-compact-max));
+            justify-self: end;
+        }
+
+        .form-field:not([data-width="stacked"]) .form-field-row {
+            grid-template-columns: var(--form-label-width) minmax(0, 1fr);
+            column-gap: 1.5rem;
+        }
+
+        .form-field:not([data-width="stacked"]) .form-field-caption {
+            padding-top: calc((var(--form-control-height) - 1.25rem) / 2);
+        }
+
+        .form-field[data-multiline]:not([data-width="stacked"]) .form-field-caption {
+            padding-top: 0.625rem;
+        }
+    }
+}

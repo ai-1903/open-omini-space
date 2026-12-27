@@ -1,0 +1,14 @@
+schema: icerya.page-template/v1
+id: linker.index
+label: 友情链接
+owner: linker
+version: 1
+description: 展示本站收录的友情链接。
+body: HIDE
+chrome:
+  siteChrome: true
+  width: content
+  toc: false
+blocks:
+  - type: component
+    id: linker.index

@@ -1,0 +1,47 @@
+# Keep the build context small — everything here would otherwise be copied
+# into the image and bust the layer cache on every local edit.
+
+node_modules
+.pnpm-store
+
+# 本脚本自己的产物目录（build-install-bundle.mjs 的 --out）。
+# 不收进来的话每次打包都会把上一次那几百兆连同正在写的 stage/ 一起送进构建上下文：
+# 上下文一变缓存就全废，而缓存正是这个文件要护住的东西。
+.dist-install
+
+# Build output is produced inside the image, never copied from the host.
+# (macOS and Linux binaries are not interchangeable.)
+.next
+out
+build
+
+.git
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose*.yml
+
+# Secrets stay out of the image. Provide them at runtime via compose/env.
+.env
+.env.*
+
+# User uploads — data, not build input. This entry is load-bearing: without it
+# the host's files are copied into the image, and Docker seeds a fresh named
+# volume from that directory, so the production volume ends up holding the dev
+# stack's files. (That is exactly what happened before 2026-09-12.)
+#
+# `public/uploads` is listed too even though it no longer exists — it is where
+# uploads used to live, and a stray directory there would be served as static
+# content instead of through the route handler.
+storage
+public/uploads
+
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+.DS_Store
+.vscode
+.idea
+
+README.md

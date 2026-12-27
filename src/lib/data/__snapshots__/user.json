@@ -1,0 +1,35 @@
+{
+  "id": "user",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "uid",
+      "kind": "number"
+    },
+    {
+      "name": "username",
+      "kind": "string"
+    },
+    {
+      "name": "nickname",
+      "kind": "string"
+    },
+    {
+      "name": "avatarUrl",
+      "kind": "string"
+    },
+    {
+      "name": "role",
+      "kind": "enum",
+      "values": [
+        "user",
+        "editor",
+        "admin"
+      ]
+    }
+  ]
+}

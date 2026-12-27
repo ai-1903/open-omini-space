@@ -1,0 +1,89 @@
+Omini Space 安装包
+==================
+
+本包含一套完整的站点程序与一个安装脚本。运行安装脚本即可在 5500 端口把站点跑
+起来，不需要预先安装 Node.js，也不需要源码。
+
+运行环境
+--------
+
+  Linux，x86_64
+  Docker 与 Docker Compose v2
+  约 2 GB 可用磁盘空间
+
+没有 Docker 时安装脚本会询问是否使用官方脚本安装。
+
+安装
+----
+
+  1. 建一个目录，在其中解包
+
+       mkdir -p ~/icerya-space-install
+       cd ~/icerya-space-install
+       tar -xf ~/Downloads/ICSPACE-IMG_<发布渠道>_<版本号>_<构建号>_<迁移号>_linux_x86-64.tar
+
+     安装包不带外层目录。上面先建目录是必需的，否则 install.sh 与 images/ 会散
+     在下载目录里。文件名形如 ICSPACE-IMG_preview_0-20-12_103_63_linux_x86-64.tar。
+
+  2. 运行安装脚本
+
+       ./install.sh
+
+     脚本在终端里显示一行从 0% 到 100% 的进度。安装器的输出为英文。
+
+  3. 打开脚本最后打印的地址，按初始化向导完成设置。
+
+安装脚本会依次完成环境检查、Docker 准备、镜像装载、配置生成、数据库启动、数据库
+迁移、站点启动，最后等待站点响应并把访问地址打印出来。打印的地址是设备在局域网中
+的 IP，探不到时退回 127.0.0.1。
+
+站点安装在 $HOME/icerya-space。数据库口令与全站主密钥写在该目录的 .env 中，权限
+为仅当前用户可读。
+
+匿名装机统计
+------------
+
+社区版默认开启匿名装机统计（进程启动后仅发送一次随机装机 ID、版本号与社区版
+标识，不采集域名、IP 或用户信息）。如需关闭，可在 .env 中添加：
+
+  OMINI_TELEMETRY_DISABLED=1
+
+如需自定义接收端点，可设置 OMINI_TELEMETRY_URL。
+
+反向代理
+--------
+
+若要由反向代理对外提供服务，把上游指向 127.0.0.1:5500，并由代理提供 HTTPS。
+
+在初始化向导的「站点地址」中填写代理对外的完整地址，含 https:// 前缀。
+
+日常操作
+--------
+
+  查看日志    docker compose -f ~/icerya-space/docker-compose.install.yml logs -f app
+  停止站点    docker compose -f ~/icerya-space/docker-compose.install.yml stop
+  启动站点    docker compose -f ~/icerya-space/docker-compose.install.yml start
+  重启站点    docker compose -f ~/icerya-space/docker-compose.install.yml restart
+
+不要使用 docker compose down -v。那会删除数据卷，站点内容与上传的文件都在卷里。
+
+卸载
+----
+
+  ~/icerya-space/uninstall.sh
+
+卸载程序会先列出要一并删除的数据卷，键入 Y 确认之后才开始执行，其他输入会中止。
+数据卷里是站点的全部内容与上传的文件，卸载会连同数据卷一起删除；需要在卸载前保留
+数据时，请先自行导出。
+
+卸载程序不会移除 Docker，除非 Docker 由安装脚本安装且当前没有其他容器与镜像。
+
+目录内容
+--------
+
+  install.sh                    安装脚本
+  uninstall.sh                  卸载脚本
+  docker-compose.install.yml    站点运行的 compose 文件
+  manifest.env                  安装包清单，含版本与镜像校验值
+  images/app.tar                站点镜像
+  images/db.tar                 数据库镜像

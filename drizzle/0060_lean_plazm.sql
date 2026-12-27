@@ -1,0 +1,2 @@
+ALTER TABLE "system_logs" DROP CONSTRAINT "system_logs_channel_known";--> statement-breakpoint
+ALTER TABLE "system_logs" ADD CONSTRAINT "system_logs_channel_known" CHECK ("system_logs"."channel" IN ('system', 'operation', 'ui'));

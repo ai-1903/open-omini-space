@@ -1,0 +1,23 @@
+Copyright (c) 2026 Omini Space Authors. All Rights Reserved.
+
+版权所有 (c) 2026 Omini Space 作者。保留所有权利。
+
+本仓库公开 Omini Space Community（社区版）源代码，仅供查看、学习、安全审阅
+以及按照官方说明进行个人或组织自托管部署。
+
+未经著作权人书面许可，不得：
+1. 修改、衍生或重新打包发布本软件；
+2. 将本软件源代码或产物用于再分发、转售或提供托管商业服务；
+3. 移除或篡改本许可声明及产品版权标识。
+
+This repository makes the source code of Omini Space Community publicly viewable
+for reading, learning, security review, and self-hosted deployment of the
+official Community edition only.
+
+No open-source license is granted. Except as expressly permitted by applicable
+law or prior written consent from the copyright holder, you may not copy,
+modify, redistribute, sublicense, or use this software for commercial purposes.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.

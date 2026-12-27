@@ -1,0 +1,20 @@
+diff --git a/package.json b/package.json
+index b8abef57fc7b123cd577f667058de3c8c84c8e0d..3ce1b2b520ce27d48f45de2589508bb19bbdbadb 100644
+--- a/package.json
++++ b/package.json
+@@ -12,11 +12,13 @@
+   "exports": {
+     ".": {
+       "import": "./dist/index.mjs",
+-      "types": "./dist/index.d.ts"
++      "types": "./dist/index.d.ts",
++      "require": "./dist/index.mjs"
+     },
+     "./transformers": {
+       "import": "./dist/transformers.mjs",
+-      "types": "./dist/transformers.d.ts"
++      "types": "./dist/transformers.d.ts",
++      "require": "./dist/transformers.mjs"
+     }
+   },
+   "main": "./dist/index.mjs",

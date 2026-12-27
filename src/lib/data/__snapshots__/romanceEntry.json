@@ -1,0 +1,126 @@
+{
+  "id": "romanceEntry",
+  "version": 3,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "kind",
+      "kind": "enum",
+      "values": [
+        "movie",
+        "novel",
+        "anime",
+        "game"
+      ]
+    },
+    {
+      "name": "title",
+      "kind": "string",
+      "max": 200
+    },
+    {
+      "name": "creator",
+      "kind": "string",
+      "max": 120
+    },
+    {
+      "name": "year",
+      "kind": "number"
+    },
+    {
+      "name": "cover",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "status",
+      "kind": "string",
+      "max": 40
+    },
+    {
+      "name": "recommendation",
+      "kind": "enum",
+      "values": [
+        "recommend",
+        "neutral",
+        "negative"
+      ]
+    },
+    {
+      "name": "progress",
+      "kind": "string",
+      "max": 40
+    },
+    {
+      "name": "genres",
+      "kind": "json"
+    },
+    {
+      "name": "platforms",
+      "kind": "json"
+    },
+    {
+      "name": "videoSpecs",
+      "kind": "json"
+    },
+    {
+      "name": "portraitCover",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "backdropUrl",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "backdropEnabled",
+      "kind": "boolean"
+    },
+    {
+      "name": "seriesTotal",
+      "kind": "number"
+    },
+    {
+      "name": "seriesWatched",
+      "kind": "number"
+    },
+    {
+      "name": "production",
+      "kind": "json"
+    },
+    {
+      "name": "attributes",
+      "kind": "json"
+    },
+    {
+      "name": "rating",
+      "kind": "number"
+    },
+    {
+      "name": "externalUrl",
+      "kind": "string",
+      "max": 1000
+    },
+    {
+      "name": "sortOrder",
+      "kind": "number"
+    },
+    {
+      "name": "updatedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "description",
+      "kind": "string",
+      "max": 2000
+    },
+    {
+      "name": "review",
+      "kind": "string"
+    }
+  ]
+}

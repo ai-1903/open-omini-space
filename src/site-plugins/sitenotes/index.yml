@@ -1,0 +1,11 @@
+schema: icerya.page-template/v1
+id: sitenotes.index
+label: 站点说明
+owner: sitenotes
+version: 1
+description: 发布站点介绍、联系说明或公告。
+body: TOP
+chrome:
+  siteChrome: true
+  width: content
+  toc: false

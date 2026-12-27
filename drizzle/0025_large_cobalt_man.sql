@@ -1,0 +1,3 @@
+ALTER TABLE "identity_authorization_codes" ADD CONSTRAINT "identity_authorization_codes_client_id_identity_clients_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."identity_clients"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "identity_consents" ADD CONSTRAINT "identity_consents_client_id_identity_clients_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."identity_clients"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "identity_tokens" ADD CONSTRAINT "identity_tokens_client_id_identity_clients_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."identity_clients"("client_id") ON DELETE cascade ON UPDATE no action;

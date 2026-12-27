@@ -1,0 +1,16 @@
+-- `identity_interkeys.secret_encrypted` 也必须是一个密文。
+--
+-- 用途与 `identity_totp_credentials` 上那条一样：保证「有人手滑把明文密钥直接写进
+-- 库里」这件事**在数据库这一层就被拦住**，而不是靠每一个写入点自觉。
+--
+-- ⚠️ 加它是因为站主 2026-09-12 提的那件事：「所有受蝴蝶锁保护的数据，它的增删改查
+-- 都应该通过蝴蝶锁自己的安全通道完成，避免被绕过。」当时把三处受保护的数据盘了一遍，
+-- **这一列是唯一没有闸的那个** —— TOTP 那张表早就有，互联凭据这一张只有
+-- 「方向与哈希对得上」那条（它管的是**形状**，不是**密文**）。
+--
+-- ⚠️ `IS NULL OR` 不能省：`inbound` 的行这一列本来就是 NULL（它只带哈希）。
+--
+-- 📌 这是**第二处**把密文格式硬编码进数据库的地方（第一处是 TOTP 的，见迁移 0031）。
+-- 失败方式很安静：格式一改、约束没改，于是每一次写入都被拒，而报出来的是一句
+-- `23514` 加一段行内容。**改 `enc:v2:` 时要一起 grep 这两处。**
+ALTER TABLE "identity_interkeys" ADD CONSTRAINT "identity_interkeys_secret_is_sealed" CHECK ("identity_interkeys"."secret_encrypted" IS NULL OR "identity_interkeys"."secret_encrypted" LIKE 'enc:v2:%');

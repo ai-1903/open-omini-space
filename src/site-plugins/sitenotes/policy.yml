@@ -1,0 +1,11 @@
+schema: icerya.page-template/v1
+id: sitenotes.policy
+label: 使用规则
+owner: sitenotes
+version: 1
+description: 发布站点规则或常见问题，长文可按目录阅读。
+body: TOP
+chrome:
+  siteChrome: true
+  width: article
+  toc: true

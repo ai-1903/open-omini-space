@@ -1,0 +1,50 @@
+/*
+ * 尘世主题的前台导航栏自定义（0.40）。
+ *
+ * 变量 --site-nav-* 由前台外壳（components/site-shell.tsx）按设置写在根节点上，本文件
+ * 只负责消费。四个颜色位留空时外壳不写对应变量，规则因此自然回退到主题默认值；外壳
+ * 也只在选中尘世主题时添加 data-nav-custom-* 属性。
+ */
+
+/* 基础背景：站主填写颜色后，顶部态与吸住态共用同一颜色，并停用滚动换色动画。 */
+[data-nav-custom-bg] [data-nav-surface] {
+  --nav-surface-top: var(--site-nav-bg);
+  --nav-surface-pinned: var(--site-nav-bg);
+  animation: none;
+}
+
+html[data-nav-pinned][data-nav-custom-bg] [data-nav-surface] {
+  background-color: var(--site-nav-bg);
+}
+
+/* 前景：覆盖导航栏内的链接与按钮文字，图标随 currentColor 跟随。 */
+[data-nav-custom-fg] [data-nav-surface] :is(a, button) {
+  color: var(--site-nav-fg);
+}
+
+/*
+ * Hover 样式：背景与前景各自独立，缺一项时回退到主题默认值。选择器只覆盖导航栏内的
+ * 链接与按钮，不进入浮层。
+ */
+[data-nav-custom-hover] [data-nav-surface] :is(a, button):hover {
+  color: var(--site-nav-hover-fg, var(--foreground));
+  background-color: var(--site-nav-hover-bg, var(--muted));
+}
+
+/*
+ * 导航栏背景图：放在导航链接与右侧控件之间的可伸缩空白里，即搜索入口左侧。透明度
+ * 取自 --site-nav-image-opacity（百分数），filter 的 opacity 接受百分数。
+ */
+[data-nav-image] {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+}
+
+[data-nav-image] img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: right center;
+  filter: opacity(var(--site-nav-image-opacity, 100%));
+}

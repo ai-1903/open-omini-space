@@ -1,0 +1,41 @@
+{
+  "id": "liveTextDetail",
+  "version": 1,
+  "fields": [
+    {
+      "name": "id",
+      "kind": "string"
+    },
+    {
+      "name": "content",
+      "kind": "string",
+      "max": 400
+    },
+    {
+      "name": "publishedAt",
+      "kind": "timestamp"
+    },
+    {
+      "name": "source",
+      "kind": "string",
+      "max": 60
+    },
+    {
+      "name": "author",
+      "kind": "string",
+      "max": 60
+    },
+    {
+      "name": "authorAvatarUrl",
+      "kind": "string"
+    },
+    {
+      "name": "parts",
+      "kind": "json"
+    },
+    {
+      "name": "tailImageUrl",
+      "kind": "string"
+    }
+  ]
+}
