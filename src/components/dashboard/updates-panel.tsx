@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { APP_VERSION } from "@/lib/version";
 
-const REPOSITORY_URL = "https://github.com/<org>/open-omini-space";
+const REPOSITORY_URL = "https://github.com/ai-1903/open-omini-space";
 const DEPLOYMENT_GUIDE_URL = `${REPOSITORY_URL}/blob/main/docs/DEPLOYMENT.md`;
 
 /** 社区版「通用 → 软件更新」面板，展示版本与官方代码仓库入口。 */

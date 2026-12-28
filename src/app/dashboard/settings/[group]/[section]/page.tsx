@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { ActivationPanel } from "@/components/dashboard/activation-panel";
 import { BackgroundEditor } from "@/components/dashboard/background-editor";
 import {
   ButterflyLock,
@@ -419,6 +420,7 @@ const BESPOKE_PANELS: Record<string, PanelRenderer> = {
   "general/server": () => <ServerInfoPanel />,
   "general/updates": () => <UpdatesPanel />,
   "general/changelog": () => <ChangelogPanel />,
+  "general/activation": () => <ActivationPanel />,
 
   /*
    * 隐私与安全性 → 蝴蝶锁：开启与关闭各是一次带副作用的操作，不是「改一个字段」。

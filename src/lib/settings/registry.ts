@@ -752,6 +752,11 @@ export const SECTIONS: Record<SettingGroupId, readonly SectionMeta[]> = {
       description: "各版本的变更记录。",
     },
     {
+      id: "activation",
+      label: "激活",
+      description: "查看当前软件版本与社区版授权状态。",
+    },
+    {
       /*
         ⚠️ 它排在**最后**（2026-09-18 站主定）。
 

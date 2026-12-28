@@ -1,8 +1,8 @@
 {
   "sourceRepo": "icerya-space",
-  "sourceCommit": "a42c1b686c137db82415d50b30b991be57a961aa",
-  "syncedAt": "2026-12-27T12:58:51.028Z",
-  "excludedCount": 400,
+  "sourceCommit": "ba850c3442690303f918311ff0b02ebe776ecd2b",
+  "syncedAt": "2026-12-28T02:21:53.104Z",
+  "excludedCount": 401,
   "swappedCount": 5,
-  "overrideCount": 60
+  "overrideCount": 64
 }

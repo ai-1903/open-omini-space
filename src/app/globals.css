@@ -2211,6 +2211,9 @@ html[data-blur="off"] .live-text-capsule {
 
   /* 兜底：服务端发来一个本站不认识的档位时用它，总比什么都不显示强。 */
   --edition-unknown-fg: #475569;
+
+  /* 社区版：源码公开自托管版本。 */
+  --edition-community-fg: oklch(0.4854 0.2042 264.24);
 }
 
 /*

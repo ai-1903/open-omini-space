@@ -158,7 +158,7 @@ RUN mkdir -p /ops \
       --banner:js='import{createRequire as __cr}from"module";const require=__cr(import.meta.url);' \
       --outfile=/ops/seed.mjs
 
-RUN pnpm build && pnpm obfuscate
+RUN pnpm build
 
 # --- release seed ----------------------------------------------------------
 # 一份**可以直接跑**的产物树：standalone 的 server.js 与 node_modules、它要的

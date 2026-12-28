@@ -3,7 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { redirectToLogin, requireEditor } from "@/lib/auth/guard";
 import { APP_VERSION } from "@/lib/version";
 
-const repositoryUrl = "https://github.com/<org>/open-omini-space";
+const repositoryUrl = "https://github.com/ai-1903/open-omini-space";
 
 export const metadata: Metadata = { title: "Omini Space Community" };
 

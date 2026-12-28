@@ -1,152 +1,84 @@
-# icerya-space — 正式部署栈
+# Open Omini Space Community — 自托管部署栈
 #
-#   docker compose -f docker-compose.prod.yml up -d --build
+# 首次部署：
+#   docker compose -f docker-compose.prod.yml up -d --wait db
+#   docker compose -f docker-compose.prod.yml build app
+#   docker compose -f docker-compose.prod.yml run --rm --no-deps app migrate
+#   docker compose -f docker-compose.prod.yml up -d --wait app
 #   → http://localhost:5500
 #
-# 站主 2026-09-11 定的：**这一份也是「测试版正式部署」用的那一份**。它不是「生产环境
-# 专用」的意思，而是「跑的是正式构建产物」—— 与开发栈的区别不在环境，在**形态**：
-#
-#   docker-compose.yml        源码 bind mount + dev server（热更新，改完立刻看到）
-#   docker-compose.prod.yml   `runner` 阶段的 standalone 产物（就是将来真正部署的那份）
-#
-# ── 为什么是两套独立的栈，而不是一份文件加 profile ────────────────────────
-# profile 共用同一个 `name:`，于是网络与卷也共用；而这两套**必须能同时跑着**（开发时
-# 手边留一个正式版对照），共用就意味着容器名、网络名、卷名、端口全都要错开 —— 那比
-# 写成两份短文件更难读。分开之后两边各自干净：两套网络、两套卷、两个数据库。
-#
-# 代价是**数据也是两套**：正式栈用的是它自己的空库（`icerya-space-prod-db-data`），
-# 与开发库里那些测试内容互不干扰。这正是「从 OOBE 开始测」需要的。
+# 社区版采用标准 Docker 镜像覆盖升级模式（无持久化 A/B 版本卷）：
+# 代码随镜像更新，数据库与上传文件保存在命名卷中。
 
-name: icerya-space-prod
+name: open-omini-space
 
 services:
   db:
     image: postgres:18-alpine
-    container_name: icerya-space-db-prod
+    container_name: open-omini-space-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-icerya}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icerya_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-icerya_space}
-      # 与开发库同一套设置：固定排序规则，让索引顺序在不同机器上可复现。
+      POSTGRES_USER: ${POSTGRES_USER:-omini}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omini_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-open_omini_space}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
-    ports:
-      # 宿主端口**只给迁移用** —— `pnpm db:migrate` 在宿主机上跑（生产镜像里没有
-      # drizzle-kit，standalone 产物只带运行时要的东西）。
-      #
-      # 5434 而不是 5433：开发库占着 5433，而这两套要能同时跑。
-      - "${PROD_DB_PORT:-5434}:5432"
     volumes:
-      # Postgres 18+ 期望挂到上一级：镜像把数据放在版本号子目录里（…/18/docker），
-      # `pg_upgrade --link` 才用得上。直接挂 …/data 会让 entrypoint 拒绝启动。
+      # Postgres 18+ 期望挂载到上一级目录（镜像把数据放在版本号子目录中）。
       - db-data:/var/lib/postgresql
     healthcheck:
-      # 让 `app` 等数据库真的能连上再起 —— 不然首次启动时应用会比库先就绪。
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-icerya} -d ${POSTGRES_DB:-icerya_space}",
+          "pg_isready -U ${POSTGRES_USER:-omini} -d ${POSTGRES_DB:-open_omini_space}",
         ]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
     networks:
-      - icerya-space
+      - open-omini-space
 
   app:
     build:
       context: .
       dockerfile: Dockerfile
-      #
-      # `runner`：standalone 产物 + 被裁剪过的 node_modules。
-      # **这一份里没有源码、没有 bind mount，也没有 dev server。**
       target: runner
-      #
-      # 发行通道。缺省是空串，构建出来的是正式版。
-      #
-      #     普通构建   docker compose -f docker-compose.prod.yml build
-      #     内测构建   APP_CHANNEL=insider docker compose -f docker-compose.prod.yml build
-      #
-      # ⚠️ 它只在**构建时**起作用。镜像跑起来之后再设这个变量没有用 ——
-      # 取值在 next build 那一步就写进产物了。
-      args:
-        APP_CHANNEL: ${APP_CHANNEL:-}
-    container_name: icerya-space-app-prod
+    container_name: open-omini-space-app
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-icerya}:${POSTGRES_PASSWORD:-icerya_dev_password}@db:5432/${POSTGRES_DB:-icerya_space}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omini}:${POSTGRES_PASSWORD:-omini_change_me}@db:5432/${POSTGRES_DB:-open_omini_space}
       NEXT_TELEMETRY_DISABLED: "1"
-      # ⚠️ 这里**没有** `PORT` —— 正式镜像本来就带着 `ENV PORT=3000`
-      # （见 Dockerfile 的 runner 段），而自调用的内部地址由代码按它推出来。
-      # 不要在 compose 里再写一遍：那会变成同一件事的第二处声明。
-      # 站点时区。**不是装饰** —— 维护模式的时间表存的是不带偏移的墙上时间字符串，
-      # Node 按运行环境的本地时区解释它们。不设的话容器跑在 UTC，站主选「12:00」
-      # 得到的是 UTC 12:00（他想要的 +08:00 的 20:00），时间表静默不触发，
-      # 而后台的预览（按浏览器时区算）却高高兴兴地说它应该已经生效了。
-      #
-      # 完整说明在 docker-compose.yml 的同一个变量上，两份要一起改。
       TZ: "${TZ:-Asia/Shanghai}"
-      # 全站主密钥（统一身份中心的根）。理由与开发栈那份逐字相同 ——
-      # 见 `scripts/ensure-system-key.ts` 的文件头。
-      #
-      # 两套栈**共用同一份 .env**，所以它们的主密钥是同一把。这是有意的：
-      # 从开发库搬一份数据到正式库时，加密过的值仍然解得开。
       SYSTEM_KEY: "${SYSTEM_KEY:-}"
-      #
-      # ⚠️ 这里**没有** `ALLOW_ANONYMOUS_WRITES`。开发栈那一份有，因为 dev server 的
-      # NODE_ENV 是 development；而这一份是 production，`src/lib/auth/guard.ts` 在
-      # 生产下会**忽略**那个变量。写在这里只会让人以为它有用。
+      OMINI_TELEMETRY_DISABLED: "${OMINI_TELEMETRY_DISABLED:-}"
     ports:
-      - "${PROD_APP_PORT:-5500}:3000"
+      - "${APP_PORT:-5500}:3000"
     volumes:
-      #
-      # 上传的文件是**数据**，不是镜像的一部分。
-      #
-      # 运行时新上传的文件会写在容器可写层 —— 重建镜像就全没了。而站点的相册、头像、
-      # 文章配图都在这里。
-      #
-      # 用卷而不是 bind mount 到宿主的 `storage/uploads`：宿主的那个目录是**开发栈**的
-      # 上传去处，挂过来会让两套栈共用同一批文件、互相删得掉对方的图。
-      #
-      # ⚠️ 挂载点是 `/app/storage/uploads`，**不是** `/app/public/uploads`。原先挂在前者
-      # 那里时，文件靠 Next 的静态服务端出去，而正式构建在启动时快照 `public/` —— 启动
-      # 之后上传的文件一律 404。现在由 `app/uploads/[...key]/route.ts` 端，见该文件顶部。
-      # 卷名没变，所以**已有卷里的文件不需要迁移**（卷内容与挂载点无关）。
       - uploads:/app/storage/uploads
-      #
-      # ── 跑起来的那一份代码住在这里 ──────────────────────────────────────
-      #
-      # A/B 两个槽：`a/`、`b/`，加一个记着「现在跑哪个」的 `current`。换版本 = 改那
-      # 一个字节，回滚 = 改回去。镜像里那份产物只是**种子**，全新卷第一次启动时由
-      # `docker/entrypoint.sh` 铺进槽 a —— 见 Dockerfile 的 runner 段。
-      #
-      # 📌 这一卷是应用**写**的（更新时往非当前槽解包、翻指针），所以镜像里在
-      # `USER nextjs` 之前为它做了 mkdir + chown。属主不对的话升级会在解包那一步
-      # 失败，而站点本身看着一切正常。
-      #
-      # ⚠️ 删掉这一卷等于把两个槽一起删掉 —— 下次启动会从镜像里那份种子重新铺一个
-      # **当前镜像版本的**槽 a。那不是灾难（站点还能起来），但会静默退回到镜像里那一版。
-      - releases:/app-releases
-    #
-    # ⚠️ 两个服务必须挂在**同一张**网络上，否则 `db` 这个主机名解析不到 ——
-    # compose 会为没声明 networks 的服务自动建一张 `…_default`，于是两边的网络
-    # 悄悄分家，应用连不上库。症状是容器看着好好的、日志里连 `Ready` 都打出来了，
-    # 只有真正查库的那一刻才失败。
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks:
-      - icerya-space
+      - open-omini-space
 
 volumes:
   db-data:
-    name: icerya-space-prod-db-data
+    name: open-omini-space-db-data
   uploads:
-    name: icerya-space-prod-uploads
-  releases:
-    name: icerya-space-prod-releases
+    name: open-omini-space-uploads
 
 networks:
-  icerya-space:
-    name: icerya-space-prod-net
+  open-omini-space:
+    name: open-omini-space-net
