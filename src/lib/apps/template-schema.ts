@@ -4,6 +4,7 @@ import { parseDocument } from "yaml";
 import { z } from "zod";
 
 import { PAGE_TEMPLATE_WIDTHS } from "./page-render-plan";
+import { appIdSchema, entryPathSchema } from "./runtime-contract";
 import { isPageFormRoute } from "./page-form-routes";
 
 /**
@@ -140,11 +141,20 @@ const iframeBlockSchema = z.strictObject({
   height: z.number().int().min(80).max(4000).optional(),
 });
 
+export const appIframeBlockSchema = z.strictObject({
+  type: z.literal("app-iframe"),
+  appId: appIdSchema,
+  entryPath: entryPathSchema,
+  height: z.number().int().min(80).max(4000).optional(),
+  autoResize: z.boolean().optional(),
+});
+
 const pageBlockSchema = z.discriminatedUnion("type", [
   componentBlockSchema,
   bodyBlockSchema,
   formBlockSchema,
   iframeBlockSchema,
+  appIframeBlockSchema,
 ]);
 
 export type PageTemplateChrome = z.infer<typeof pageChromeSchema>;
@@ -171,8 +181,8 @@ export const pageTemplateSchema = z
     label: z.string().trim().min(1, "模板 label 不能为空。").max(120),
     owner: z
       .string()
-      .max(40)
-      .regex(OWNER_PATTERN, "owner 需为 App id 或 system。"),
+      .max(64)
+      .refine((value) => OWNER_PATTERN.test(value) || appIdSchema.safeParse(value).success, "owner 需为 App 标识。"),
     version: z.number().int().min(1).max(1_000_000),
     description: z
       .string()
@@ -204,6 +214,11 @@ export const pageTemplateSchema = z
     }
 
     for (const [index, block] of template.blocks.entries()) {
+      if (block.type === "app-iframe" &&
+          (block.appId !== template.owner || !template.id.startsWith(`${block.appId}.`))) {
+        context.addIssue({ code: "custom", path: ["blocks", index, "appId"], message: "嵌入块必须属于模板的 App。" });
+      }
+
       if (block.type === "form" && !formIds.has(block.id)) {
         context.addIssue({
           code: "custom",

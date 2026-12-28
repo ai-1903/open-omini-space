@@ -383,14 +383,15 @@ function NavLinkItem({
   const Icon = NAV_ICONS[link.icon];
   const notice = dashboardNoticeForTarget(notices, link.href);
 
+  const Destination = link.fullDocument ? "a" : Link;
   const node = (
-    <Link
+    <Destination
       href={link.href}
       /*
         见 `NavLink.noPrefetch`：渲染期间写库的入口不能预取，否则用户没点也会多一行。
         `undefined` 是默认预取，只有显式 false 才关。
       */
-      prefetch={link.noPrefetch === true ? false : undefined}
+      {...(!link.fullDocument && link.noPrefetch ? { prefetch: false } : {})}
       aria-current={active ? "page" : undefined}
       className={cn(
         "relative flex items-center gap-2.5 rounded-lg text-sm transition-colors",
@@ -413,7 +414,7 @@ function NavLinkItem({
       ) : (
         <NavNoticeBadge notice={notice} className="ml-auto" />
       )}
-    </Link>
+    </Destination>
   );
 
   // Collapsed, the tooltip restores the label that was just hidden.
@@ -471,11 +472,12 @@ function NavGroupItem({
     const target =
       group.children.find((child) => isLinkActive(pathname, child)) ?? first;
 
+    const GroupDestination = target.fullDocument ? "a" : Link;
     return (
       <Tooltip>
         <TooltipTrigger
           render={
-            <Link
+            <GroupDestination
               href={target.href}
               aria-current={isGroupActive(pathname, group) ? "page" : undefined}
               className={cn(
@@ -486,7 +488,7 @@ function NavGroupItem({
               )}
             >
               <NavGroupIcon group={group} pathname={pathname} />
-            </Link>
+            </GroupDestination>
           }
         />
         <TooltipContent side="right">{group.label}</TooltipContent>
@@ -497,6 +499,7 @@ function NavGroupItem({
   // `first` is always defined: a group with no children is a mistake in the
   // registry, and `NAV` is a literal that type-checks as non-empty in practice.
   if (!first) return null;
+  const FirstDestination = first.fullDocument ? "a" : Link;
 
   return (
     <div>
@@ -506,7 +509,7 @@ function NavGroupItem({
         different things depending on where you click.
       */}
       <div className="flex items-center gap-0.5">
-        <Link
+        <FirstDestination
           href={first.href}
           /*
            * Marked as the current page only while the group is collapsed.
@@ -526,7 +529,7 @@ function NavGroupItem({
         >
           <NavGroupIcon group={group} pathname={pathname} />
           <span className="truncate">{group.label}</span>
-        </Link>
+        </FirstDestination>
 
         <button
           type="button"

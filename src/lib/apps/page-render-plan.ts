@@ -1,3 +1,5 @@
+import { entryPathSchema } from "./runtime-contract";
+
 /**
  * 页面渲染的纯决策。
  *
@@ -166,4 +168,23 @@ export function pageHeaderParts(page: {
 /** 页头是否整体渲染。 */
 export function hasPageHeader(parts: PageHeaderParts): boolean {
   return parts.title || parts.subtitle;
+}
+
+export function appIframeRenderProps(input: {
+  origin: string;
+  entryPath: string;
+  height?: number;
+  autoResize?: boolean;
+}, bridge: boolean) {
+  if (!entryPathSchema.safeParse(input.entryPath).success || !URL.canParse(input.origin)) return null;
+  const origin = new URL(input.origin);
+  if (origin.protocol !== "https:" || origin.origin !== input.origin) return null;
+  return {
+    src: new URL(input.entryPath, origin).href,
+    sandbox: bridge ? "allow-scripts allow-forms allow-popups allow-same-origin" : "allow-scripts allow-forms allow-popups",
+    referrerPolicy: "no-referrer" as const,
+    loading: "lazy" as const,
+    height: input.height ?? 640,
+    autoResize: input.autoResize ?? false,
+  };
 }

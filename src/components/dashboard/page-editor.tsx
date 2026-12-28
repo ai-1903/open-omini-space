@@ -63,6 +63,7 @@ import {
   writePageDraft,
   type PageDraftFields,
 } from "@/lib/page-draft";
+import { PageTemplatePicker } from "@/components/dashboard/page-template-picker";
 import type { PageStatus, PageTemplateOption } from "@/lib/services/pages";
 import { normalizePageSlug } from "@/lib/validation/pages";
 import { cn } from "@/lib/utils";
@@ -230,9 +231,11 @@ function sameForm(left: PageForm, right: PageForm): boolean {
 export function PageEditor({
   page,
   templates,
+  templateDomains,
 }: {
   page: EditablePage | null;
   templates: PageTemplateOption[];
+  templateDomains: ReadonlyArray<{ id: string; label: string }>;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -362,7 +365,7 @@ export function PageEditor({
   const explicitSlug = React.useMemo(() => normalizePageSlug(slug), [slug]);
   const slipCandidate = explicitSlug === "" ? derivedSlug : explicitSlug;
   const derivedFromTitle = explicitSlug === "";
-  const ownCurrentPath = page ? `/${page.slug}` : undefined;
+  const ownPageId = page?.id;
 
   /*
     防抖 300ms 后调用地址判定动作。只读、不写库；判据在服务端统一内核里，
@@ -384,7 +387,7 @@ export function PageEditor({
       void checkPathAvailability({
         for: `/${candidate}`,
         in: "page",
-        with: ownCurrentPath === undefined ? undefined : { ownCurrentPath },
+        with: ownPageId === undefined ? undefined : { ownPageId },
       }).then((result) => {
         if (cancelled) return;
 
@@ -411,7 +414,7 @@ export function PageEditor({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [slipCandidate, ownCurrentPath]);
+  }, [slipCandidate, ownPageId]);
 
   /*
     显式地址冲突时禁用保存；标题推导出的候选即使冲突也不禁用 —— 保存时服务端会带
@@ -1216,39 +1219,13 @@ export function PageEditor({
               <Label htmlFor="page-template" className="text-xs font-normal">
                 页面模板
               </Label>
-              <Select
+              <PageTemplatePicker
+                id="page-template"
                 value={templateId}
-                items={templateChoices.map((template) => ({
-                  value: template.id,
-                  label: template.available
-                    ? template.label
-                    : `${template.label}（不可用）`,
-                }))}
-                onValueChange={(value) => {
-                  const next = templateChoices.find(
-                    (template) => template.id === value,
-                  );
-
-                  if (next?.available) update({ templateId: next.id });
-                }}
-              >
-                <SelectTrigger id="page-template" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {templateChoices.map((template) => (
-                    <SelectItem
-                      key={template.id}
-                      value={template.id}
-                      disabled={!template.available}
-                    >
-                      {template.available
-                        ? template.label
-                        : `${template.label}（不可用）`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={templateChoices}
+                appDomains={templateDomains}
+                onChange={(id) => update({ templateId: id })}
+              />
               <p className="text-[11px] leading-relaxed text-muted-foreground">
                 {selectedTemplate?.description ??
                   (templates.length === 0

@@ -1,12 +1,16 @@
 import "server-only";
 
-import { NAV, type NavNode } from "@/lib/nav";
+import { NAV, type NavLink, type NavNode } from "@/lib/nav";
 import {
   conditionHolds,
   type Json,
   type VisibleCondition,
 } from "@/lib/settings/registry";
 import { getSettingValue } from "@/lib/services/settings";
+import { resolveAppOrigin } from "@/lib/apps/origin";
+import { dashboardEntrySchema } from "@/lib/apps/runtime-contract";
+import { activeRuntimeApps, configuredSiteUrl, runtimeAppProblem } from "@/lib/apps/runtime-store";
+
 
 /**
  * 后台侧边栏用的导航树：把声明了条件的条目按当前设置过滤一遍。
@@ -25,15 +29,6 @@ import { getSettingValue } from "@/lib/services/settings";
 export async function visibleNav(): Promise<readonly NavNode[]> {
   const conditions = collectConditions(NAV);
 
-  /*
-    一条条件都没有时**直接返回、不查库**。
-
-    这不是为了省一次查询 —— 现在也确实一次都不需要查（还没有条目声明条件）。
-    它是要让「这一层此刻什么都没做」成为一个**看得出来的事实**：函数返回的就是
-    `NAV` 本身，而不是一个恰好与它相等的副本。
-  */
-  if (conditions.length === 0) return NAV;
-
   const values: Record<string, Json | undefined> = {};
 
   for (const key of new Set(conditions.map((condition) => condition.key))) {
@@ -44,7 +39,36 @@ export async function visibleNav(): Promise<readonly NavNode[]> {
     );
   }
 
-  return filterNav(NAV, values);
+  const apps = await runtimeAppNav();
+  const nodes = NAV.map((node) => node.kind === "group" && node.id === "apps"
+    ? { ...node, children: [...node.children, ...apps] }
+    : node);
+  return filterNav(nodes, values);
+}
+
+async function runtimeAppNav(): Promise<NavLink[]> {
+  try {
+    const apps = await activeRuntimeApps();
+    if (apps.length === 0) return [];
+    const siteUrl = await configuredSiteUrl();
+
+    return apps.flatMap((app): NavLink[] => {
+      const entry = dashboardEntrySchema.safeParse(app.dashboardEntry);
+      if (!entry.success || runtimeAppProblem(app, siteUrl) ||
+          !resolveAppOrigin(app.appId, siteUrl, process.env.OMINI_APPS_DOMAIN)) return [];
+      return [{
+        kind: "link",
+        match: "prefix",
+        label: entry.data.label,
+        href: `/dashboard/apps/${encodeURIComponent(app.appId)}`,
+        icon: "boxes",
+        fullDocument: true,
+      }];
+    });
+  } catch {
+    console.warn("无法读取第三方 App 导航。");
+    return [];
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { runtimeAppDomains } from "@/lib/apps/runtime-store";
 import { PageEditor } from "@/components/dashboard/page-editor";
 import { listPageTemplateOptions } from "@/lib/services/pages";
 
@@ -7,7 +8,7 @@ export const metadata: Metadata = { title: "新建页面" };
 
 /** 新建页面。正文格式在此选择一次，保存后不再转换。 */
 export default async function NewPage() {
-  const templates = await listPageTemplateOptions();
+  const [templates, templateDomains] = await Promise.all([listPageTemplateOptions(), runtimeAppDomains()]);
 
   return (
     <div className="space-y-5">
@@ -18,7 +19,7 @@ export default async function NewPage() {
         </p>
       </div>
 
-      <PageEditor page={null} templates={templates} />
+      <PageEditor page={null} templates={templates} templateDomains={templateDomains} />
     </div>
   );
 }

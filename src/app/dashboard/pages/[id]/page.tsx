@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { runtimeAppDomains } from "@/lib/apps/runtime-store";
 import { PageEditor } from "@/components/dashboard/page-editor";
 import {
   getPageForAdmin,
@@ -32,11 +33,12 @@ export default async function EditPage(
 
   if (!page) notFound();
 
-  const templates = await listPageTemplateOptions();
+  const [templates, templateDomains] = await Promise.all([listPageTemplateOptions(), runtimeAppDomains()]);
 
   return (
     <PageEditor
       templates={templates}
+      templateDomains={templateDomains}
       page={{
         id: page.id,
         title: page.title,

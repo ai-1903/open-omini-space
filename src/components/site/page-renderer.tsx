@@ -13,6 +13,7 @@ import {
 } from "@/lib/apps/page-forms";
 import {
   hasPageHeader,
+  appIframeRenderProps,
   iframeRenderProps,
   isPermittedIframeBlock,
   pageContentParts,
@@ -223,6 +224,7 @@ function renderBlock(
   page: PageRenderData,
   block: PageTemplate["blocks"][number],
   index: number,
+  appOrigin?: string,
 ): ReactNode {
   const key = `${block.type}-${index}`;
 
@@ -244,6 +246,18 @@ function renderBlock(
     const node = renderTemplateForm(template, block.id, page.formData);
 
     return node === null ? null : <div key={key}>{node}</div>;
+  }
+
+  if (block.type === "app-iframe") {
+    if (!appOrigin) return null;
+    const props = appIframeRenderProps({
+      ...block,
+      origin: appOrigin,
+    }, false);
+    if (!props) return null;
+    const { src, sandbox, referrerPolicy, loading, height } = props;
+    return <iframe key={key} src={src} sandbox={sandbox} referrerPolicy={referrerPolicy}
+      loading={loading} title={template.label} className="w-full rounded-xl border border-border/60" style={{ height }} />;
   }
 
   if (block.type === "iframe") {
@@ -309,7 +323,7 @@ export async function PageRenderer({
     content.push(
       <Fragment key={key}>
         {template.blocks.map((block, index) =>
-          renderBlock(template, page, block, index),
+          renderBlock(template, page, block, index, resolved.data.appOrigin),
         )}
       </Fragment>,
     );

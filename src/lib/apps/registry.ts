@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { runtimeTemplates } from "./runtime-templates";
 import { APP_IDS } from "@/lib/apps";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { getDescriptor } from "@/lib/settings/registry";
@@ -56,7 +57,13 @@ import {
 /* 对外类型 */
 
 /** 一条已注册模板。`status` 是此刻的可用性，后台列表据此标注。 */
+export type TemplateSource = "builtin" | "store" | "developer" | "sideload";
+
 export type RegisteredTemplate = {
+  source: TemplateSource;
+  appName?: string;
+  trustDomain?: boolean;
+  unavailableReason?: string;
   id: string;
   appId: string;
   label: string;
@@ -68,6 +75,7 @@ export type RegisteredTemplate = {
 
 /** 解析成功的模板：渲染器只需要三项字段。 */
 export type ResolvedPageTemplate = {
+  appOrigin?: string;
   template: PageTemplate;
   appId: string;
   hash: string;
@@ -281,6 +289,7 @@ function toRegisteredTemplate(
 ): RegisteredTemplate {
   return {
     id: entry.id,
+    source: "builtin",
     appId: app.appId,
     label: entry.label,
     description: entry.description,
@@ -318,6 +327,29 @@ export async function listPageTemplates(): Promise<{
     }
   }
 
+  const builtin = new Set([...available, ...unavailable].map(({ id }) => id));
+  for (const row of await runtimeTemplates()) {
+    if (builtin.has(row.templateId)) continue;
+    const item = {
+      id: row.templateId,
+      appId: row.appId,
+      appName: row.appName,
+      label: row.label,
+      description: row.description,
+      version: row.template.version,
+      hash: row.hash,
+      source: row.source === "trust-domain" ? "developer" : row.source,
+      trustDomain: row.source === "trust-domain",
+      status: row.available ? "available" : "unavailable",
+      unavailableReason: row.problem === "APP_AUTHORIZATION_REQUIRED" ? "待授权"
+        : row.problem === "DOMAIN_TRUST_MISMATCH" ? "站点信任域不匹配"
+        : row.problem === "APP_REVOKED" ? "App 授权已撤销"
+        : row.problem === "APP_SUSPENDED" ? "App 已暂停"
+        : "模板当前不可用",
+    } satisfies RegisteredTemplate;
+    (row.available ? available : unavailable).push(item);
+  }
+
   return { available, unavailable };
 }
 
@@ -337,7 +369,12 @@ export async function resolvePageTemplate(
   const app = PAGE_TEMPLATE_BUNDLE.find((candidate) =>
     candidate.templates.some((template) => template.id === id),
   );
-  if (!app) return { ok: false, reason: "unknown" };
+  if (!app) {
+    const [row] = await runtimeTemplates(id);
+    if (!row) return { ok: false, reason: "unknown" };
+    if (!row.available || !row.origin) return { ok: false, reason: "disabled" };
+    return { ok: true, data: { template: row.template, appId: row.appId, hash: row.hash, appOrigin: row.origin } };
+  }
 
   const entry = app.templates.find((template) => template.id === id);
   if (!entry) return { ok: false, reason: "unknown" };
@@ -377,6 +414,7 @@ export async function listRegisteredTemplates(appId: string): Promise<Registered
 
     return {
       id: registered.id,
+      source: "builtin",
       appId,
       label: registered.label,
       description: registered.description,
