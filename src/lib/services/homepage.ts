@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { pages, siteSettings } from "@/lib/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { isDevModeActive } from "@/lib/services/dev-mode";
+import { lockPathClaims } from "@/lib/services/path-conflicts";
 import { checkPagePathConflicts } from "@/lib/services/page-paths";
 import { getSettingValue } from "@/lib/services/settings";
 import { DEFAULT_HERO } from "@/lib/settings/hero";
@@ -36,7 +37,7 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export async function lockHomepageWrites(tx: Transaction): Promise<void> {
   // 序列化首页、开发模式与页面写入；普通 SELECT 仍可并发读取。
-  await tx.execute(sql`set local lock_timeout = '5s'`);
+  await lockPathClaims(tx);
   await tx.execute(sql`lock table ${pages} in share row exclusive mode`);
 }
 
@@ -107,7 +108,7 @@ export async function syncHomepageSelection(
       let available: string | undefined;
       for (let offset = 0; offset < 10_000; offset += 1) {
         const candidate = slugWithDigits(prev.slug, (start + offset) % 10_000);
-        if (await checkPagePathConflicts({ slug: candidate }) === null) {
+        if (await checkPagePathConflicts({ slug: candidate, tx }) === null) {
           available = candidate;
           break;
         }

@@ -217,8 +217,14 @@ export async function getPublicSettings(
 */
 const SETTINGS_TTL_SECONDS = 30;
 
+type SettingsTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 /** A single setting by key, private or public. Dashboard use only. */
-export async function getSetting(key: string): Promise<SiteSetting | null> {
+export async function getSetting(key: string, tx?: SettingsTransaction): Promise<SiteSetting | null> {
+  if (tx) {
+    const [row] = await tx.select().from(siteSettings).where(eq(siteSettings.key, key)).limit(1);
+    return row ?? null;
+  }
   return getOrSet(
     `setting:${key}`,
     { ttlSeconds: SETTINGS_TTL_SECONDS, tags: [SETTINGS_TAG] },
@@ -245,11 +251,12 @@ export async function getSettingValue<T>(
   key: string,
   fallback: T,
   parse?: (value: unknown) => T | undefined,
+  tx?: SettingsTransaction,
 ): Promise<T> {
   const locked = lockedDescriptor(key);
   if (locked) return locked.default as T;
 
-  const row = await getSetting(key);
+  const row = await getSetting(key, tx);
   if (!row) return fallback;
 
   return resolveValue(await openValue(row.value), fallback, parse, getDescriptor(key));
@@ -272,13 +279,14 @@ export async function getCommittedSettingValue<T>(
   key: string,
   fallback: T,
   parse?: (value: unknown) => T | undefined,
+  tx?: SettingsTransaction,
 ): Promise<T> {
   const locked = lockedDescriptor(key);
   if (locked) return locked.default as T;
 
-  const snapshot = await committedSnapshot();
+  const snapshot = await getCommittedSettings(tx);
 
-  if (!snapshot) return getSettingValue(key, fallback, parse);
+  if (!snapshot) return getSettingValue(key, fallback, parse, tx);
 
   const row = snapshot.find((candidate) => candidate.key === key);
   if (!row) return fallback;
@@ -620,8 +628,12 @@ export async function upsertSetting(
   }
 }
 
+export function invalidateSettings(): void {
+  invalidateTag(SETTINGS_TAG);
+}
+
 /** 同批设置在一条 SQL 中生效。例如脚本与开关必须作为同一版本保存。 */
-export async function upsertSettingsAtomically(inputs: readonly unknown[]): Promise<ActionResult<SiteSetting[]>> {
+export async function upsertSettingsAtomically(inputs: readonly unknown[], tx?: SettingsTransaction): Promise<ActionResult<SiteSetting[]>> {
   const parsed = z.array(settingInputSchema).safeParse(inputs);
   if (!parsed.success) return fail("VALIDATION", "配置项格式无效。");
   if (parsed.data.length === 0) return ok([]);
@@ -631,7 +643,7 @@ export async function upsertSettingsAtomically(inputs: readonly unknown[]): Prom
     value: await sealForWrite(data.key, data.value),
   })));
 
-  const saved = await db.insert(siteSettings).values(rows)
+  const saved = await (tx ?? db).insert(siteSettings).values(rows)
     .onConflictDoUpdate({
       target: siteSettings.key,
       set: {
@@ -646,7 +658,7 @@ export async function upsertSettingsAtomically(inputs: readonly unknown[]): Prom
       },
     })
     .returning();
-  invalidateTag(SETTINGS_TAG);
+  if (!tx) invalidateTag(SETTINGS_TAG);
   return ok(saved);
 }
 

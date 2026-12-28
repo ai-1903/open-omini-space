@@ -1,5 +1,8 @@
 import "server-only";
 
+import type { TemplateSource } from "@/lib/apps/registry";
+import type { PathTransaction } from "@/lib/services/path-conflicts";
+
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
@@ -129,6 +132,10 @@ export type PagePatch = Partial<PageDraft>;
  * 不可用模板仍然列出（页面可能正引用该模板），由界面标注并禁止选中。
  */
 export type PageTemplateOption = {
+  source?: TemplateSource;
+  appName?: string;
+  trustDomain?: boolean;
+  unavailableReason?: string;
   id: string;
   appId: string;
   label: string;
@@ -318,40 +325,16 @@ function decodeCursor(
 const MAX_SLUG_ATTEMPTS = 50;
 
 /** 由一个基础串找一个空闲 slug。已占用时依次试 `-2`、`-3`…… */
-async function freeSlug(base: string): Promise<string | null> {
+async function freeSlug(base: string, tx: PathTransaction): Promise<string | null> {
   const seed = base === "" ? slugFromNow() : base;
 
   for (let n = 1; n <= MAX_SLUG_ATTEMPTS; n += 1) {
     const candidate = n === 1 ? seed : withNumericSuffix(seed, n);
 
-    if (await slugConflict(candidate) === null) return candidate;
+    if (await checkPagePathConflicts({ slug: candidate, tx }) === null) return candidate;
   }
 
   return null;
-}
-
-/**
- * slug 冲突：交给页面地址模块判定。
- *
- * 页面最终公开地址是根下的整条路径（`/<slug>`，slug 可含 `/`）。判据覆盖形状、
- * 保留段、代码路由、地址槽位与已有页面；返回冲突种类供调用方选择错误码。
- */
-async function slugConflict(
-  slug: string,
-  options: { ownPageId?: string; ownCurrentSlug?: string } = {},
-): Promise<PathConflict | null> {
-  const rows = await db.select({ id: pages.id, isHomepage: pages.isHomepage })
-    .from(pages).where(eq(pages.slug, slug));
-  const occupant = rows.find((row) => !row.isHomepage && row.id !== options.ownPageId);
-  if (occupant) {
-    return { kind: "page", message: `/${slug} 已被另一个页面占用。` };
-  }
-  const homepage = rows.find((row) => row.isHomepage);
-  return checkPagePathConflicts({
-    slug,
-    ownPageId: homepage?.id ?? options.ownPageId,
-    ownCurrentSlug: options.ownCurrentSlug,
-  });
 }
 
 /** 冲突转成 ActionResult。页面 slug 重复沿用 DUPLICATE_SLUG，其余是 VALIDATION。 */
@@ -554,7 +537,11 @@ export async function listPageTemplateOptions(): Promise<PageTemplateOption[]> {
       appId: template.appId,
       label: template.label,
       description: template.description,
-      available: true,
+      source: template.source,
+      appName: template.appName,
+      trustDomain: template.trustDomain,
+      unavailableReason: template.unavailableReason,
+      available: resolved.ok,
       body,
       forms: forms.map((form) => ({
         route: form.route,
@@ -569,6 +556,10 @@ export async function listPageTemplateOptions(): Promise<PageTemplateOption[]> {
       appId: template.appId,
       label: template.label,
       description: template.description,
+      source: template.source,
+      appName: template.appName,
+      trustDomain: template.trustDomain,
+      unavailableReason: template.unavailableReason,
       available: false,
       body: null,
       forms: [],
@@ -735,61 +726,65 @@ export async function createPage(
     });
   }
 
-  if (explicitSlug !== null) {
-    const shapeProblem = pageSlugShapeProblem(explicitSlug);
-
-    if (shapeProblem !== null) {
-      return fail("VALIDATION", "页面地址无效。", { slug: [shapeProblem] });
-    }
-
-    const conflict = await slugConflict(explicitSlug);
-
-    if (conflict !== null) return slugConflictFailure(conflict);
-  }
-
-  let slug: string;
-
-  if (explicitSlug !== null) {
-    slug = explicitSlug;
-  } else {
-    const available = await freeSlug(normalizePageSlug(data.title));
-    if (available === null) {
-      return fail("VALIDATION", "未找到可用的页面地址，请填写自定义地址。");
-    }
-    slug = available;
-  }
-
-  const meta: PageMeta = {
-    app: legacyPageApp(data.templateId),
-    seoTitle: data.seoTitle ?? null,
-    seoDescription: data.seoDescription ?? null,
-  };
-
   try {
-    const [row] = await db
-      .insert(pages)
-      .values({
-        title: data.title,
-        slug,
-        subtitle: data.subtitle ?? null,
-        showTitle: data.showTitle,
-        showSubtitle: data.showSubtitle,
-        showToc: data.showToc,
-        immersiveNav: data.immersiveNav,
-        content: data.content,
-        contentFormat: data.contentFormat,
-        excerpt: data.excerpt ?? null,
-        status: data.status,
-        publishedAt: data.status === "published" ? new Date() : null,
-        meta,
-        templateId: data.templateId,
-        formData: templateCheck.formData,
-        sortOrder: data.sortOrder,
-      })
-      .returning();
+    return await db.transaction(async (tx) => {
+      await lockHomepageWrites(tx);
 
-    if (!row) throw new Error("创建页面后未取得页面记录。");
-    return ok(toDetail(row));
+      if (explicitSlug !== null) {
+        const shapeProblem = pageSlugShapeProblem(explicitSlug);
+
+        if (shapeProblem !== null) {
+          return fail("VALIDATION", "页面地址无效。", { slug: [shapeProblem] });
+        }
+
+        const conflict = await checkPagePathConflicts({ slug: explicitSlug, tx });
+
+        if (conflict !== null) return slugConflictFailure(conflict);
+      }
+
+      let slug: string;
+
+      if (explicitSlug !== null) {
+        slug = explicitSlug;
+      } else {
+        const available = await freeSlug(normalizePageSlug(data.title), tx);
+        if (available === null) {
+          return fail("VALIDATION", "未找到可用的页面地址，请填写自定义地址。");
+        }
+        slug = available;
+      }
+
+      const meta: PageMeta = {
+        app: legacyPageApp(data.templateId),
+        seoTitle: data.seoTitle ?? null,
+        seoDescription: data.seoDescription ?? null,
+      };
+
+      const [row] = await tx
+        .insert(pages)
+        .values({
+          title: data.title,
+          slug,
+          subtitle: data.subtitle ?? null,
+          showTitle: data.showTitle,
+          showSubtitle: data.showSubtitle,
+          showToc: data.showToc,
+          immersiveNav: data.immersiveNav,
+          content: data.content,
+          contentFormat: data.contentFormat,
+          excerpt: data.excerpt ?? null,
+          status: data.status,
+          publishedAt: data.status === "published" ? new Date() : null,
+          meta,
+          templateId: data.templateId,
+          formData: templateCheck.formData,
+          sortOrder: data.sortOrder,
+        })
+        .returning();
+
+      if (!row) throw new Error("创建页面后未取得页面记录。");
+      return ok(toDetail(row));
+    });
   } catch (error) {
     if (violatedConstraint(error)?.includes("pages_slug")) {
       return fail("DUPLICATE_SLUG", "该页面地址已被占用。", {
@@ -889,7 +884,9 @@ export async function updatePage(input: {
             return fail("VALIDATION", "页面地址无效。", { slug: [shapeProblem] });
           }
 
-          const conflict = await slugConflict(slug, {
+          const conflict = await checkPagePathConflicts({
+            slug,
+            tx,
             ownPageId: current.id,
             ownCurrentSlug: current.slug,
           });

@@ -1,14 +1,16 @@
 import "server-only";
 
+import { db } from "@/lib/db";
 import { getDescriptor } from "@/lib/settings/registry";
 import { valueSchemaFor } from "@/lib/settings/schema";
 import {
   getCommittedSettingValue,
   getSettingValue,
   upsertSettingsAtomically,
+  invalidateSettings,
 } from "@/lib/services/settings";
 import { pathIsWithin } from "@/lib/site-paths";
-import { checkPathConflicts } from "./path-conflicts";
+import { checkPathConflicts, lockPathClaims, type PathTransaction } from "./path-conflicts";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 
 /* 可自定义根地址的 App                                                         */
@@ -38,11 +40,13 @@ function normalizePath(value: string): string {
     : withSlash;
 }
 
-async function readPath(app: PublicApp, committed = true): Promise<string> {
+async function readPath(app: PublicApp, committed = true, tx?: PathTransaction): Promise<string> {
   const read = committed ? getCommittedSettingValue : getSettingValue;
   const stored = await read<string>(
     PUBLIC_PATH_KEYS[app],
     DEFAULT_PUBLIC_PATHS[app],
+    undefined,
+    tx,
   );
   const normalized = normalizePath(stored);
 
@@ -50,17 +54,17 @@ async function readPath(app: PublicApp, committed = true): Promise<string> {
 }
 
 /** 读取两个 App 的前台根地址（已发布读）。 */
-export async function getAppPublicPaths(): Promise<Record<PublicApp, string>> {
+export async function getAppPublicPaths(tx?: PathTransaction): Promise<Record<PublicApp, string>> {
   const [travel, romance] = await Promise.all([
-    readPath("travel"),
-    readPath("romance"),
+    readPath("travel", true, tx),
+    readPath("romance", true, tx),
   ]);
 
   return { travel, romance };
 }
 
-export async function getWorkingAppPublicPaths(): Promise<Record<PublicApp, string>> {
-  const [travel, romance] = await Promise.all([readPath("travel", false), readPath("romance", false)]);
+export async function getWorkingAppPublicPaths(tx?: PathTransaction): Promise<Record<PublicApp, string>> {
+  const [travel, romance] = await Promise.all([readPath("travel", false, tx), readPath("romance", false, tx)]);
   return { travel, romance };
 }
 
@@ -126,7 +130,19 @@ function registeredSetting(key: string, value: string) {
 export async function saveAppPublicPaths(
   patch: Partial<Record<PublicApp, string>>,
 ): Promise<ActionResult<Record<PublicApp, string>>> {
-  const current = await getWorkingAppPublicPaths();
+  const result = await db.transaction(async (tx) => {
+    await lockPathClaims(tx);
+    return saveClaims(patch, tx);
+  });
+  if (result.ok) invalidateSettings();
+  return result;
+}
+
+async function saveClaims(
+  patch: Partial<Record<PublicApp, string>>,
+  tx: PathTransaction,
+): Promise<ActionResult<Record<PublicApp, string>>> {
+  const current = await getWorkingAppPublicPaths(tx);
   const next: Record<PublicApp, string> = { ...current };
   const fieldErrors: Record<string, string[]> = {};
 
@@ -152,15 +168,8 @@ export async function saveAppPublicPaths(
   for (const app of PUBLIC_APPS) {
     if (patch[app] === undefined) continue;
 
-    const result = await checkPathConflicts({ path: next[app], owner: app, appRoots: next });
+    const result = await checkPathConflicts({ path: next[app], owner: app, appRoots: next, tx });
     if (!result.available) fieldErrors[app] = [result.conflict.message];
-  }
-
-  const travelOther = next.travel === next.romance;
-
-  if (travelOther) {
-    fieldErrors.travel = ["两个 App 不能使用同一个根地址。"];
-    fieldErrors.romance = ["两个 App 不能使用同一个根地址。"];
   }
 
   if (Object.keys(fieldErrors).length > 0) {
@@ -169,8 +178,8 @@ export async function saveAppPublicPaths(
 
   const settings = PUBLIC_APPS.filter((app) => patch[app] !== undefined)
     .map((app) => registeredSetting(PUBLIC_PATH_KEYS[app], next[app]));
-  const saved = await upsertSettingsAtomically(settings);
+  const saved = await upsertSettingsAtomically(settings, tx);
   if (!saved.ok) return saved;
 
-  return ok(await getWorkingAppPublicPaths());
+  return ok(next);
 }

@@ -1,10 +1,10 @@
 import "server-only";
 
-import { eq, or, sql } from "drizzle-orm";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { pages } from "@/lib/db/schema";
-import { getSettingValue } from "@/lib/services/settings";
+import { installedApps, pages } from "@/lib/db/schema";
+import { getCommittedSettingValue, getSettingValue } from "@/lib/services/settings";
 import {
   PATH_SLOTS,
   RESERVED_PREFIXES,
@@ -29,8 +29,15 @@ import { pageSlugShapeProblem } from "@/lib/validation/pages";
  * 原因。判定只做读取，不写库。
  */
 
+export type PathTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function lockPathClaims(tx: PathTransaction): Promise<void> {
+  await tx.execute(sql`set local lock_timeout = '5s'`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('public-path-claims'))`);
+}
+
 /** 谁会占一个地址。与 `PATH_SLOTS` 的 owner 对齐，页面是额外的第四类。 */
-export type PathOwner = "page" | "liveText" | "linker" | PublicApp;
+export type PathOwner = "page" | "liveText" | "linker" | PublicApp | "third-party-app";
 
 /** 冲突种类。动作层据此选择错误码（页面重复 slug 用 DUPLICATE_SLUG，其余 VALIDATION）。 */
 export type PathConflictKind =
@@ -68,12 +75,15 @@ function normalizeCandidate(value: string): string {
 }
 
 /** 读取全部槽位当前值（工作副本）。调用方已有快照时可以传进来，省一次读。 */
-async function readSlotValues(): Promise<SlotPathValues> {
+async function readSlotValues(committed: boolean, tx?: PathTransaction): Promise<SlotPathValues> {
+  const read = committed ? getCommittedSettingValue : getSettingValue;
   const entries = await Promise.all(
     PATH_SLOTS.map(async (slot) => {
-      const stored = await getSettingValue<string>(
+      const stored = await read<string>(
         slot.settingKey,
         slot.defaultPath,
+        undefined,
+        tx,
       );
 
       return [slot.id, stored] as const;
@@ -87,6 +97,8 @@ async function readSlotValues(): Promise<SlotPathValues> {
 const ROUTE_PATTERNS = Object.keys(SITE_ROUTES).filter(
   (route): route is string => route !== "/[...path]",
 );
+
+const PLATFORM_PREFIXES = ["/dashboard", ...RESERVED_PREFIXES];
 
 const RESERVED_PAGE_SEGMENTS = new Set(
   [...ROUTE_PATTERNS, ...RESERVED_PREFIXES]
@@ -118,9 +130,17 @@ export async function checkPathConflicts(input: {
   /** 已读出的槽位值快照。 */
   slotValues?: SlotPathValues;
   appRoots?: Record<PublicApp, string>;
+  tx?: PathTransaction;
+  ownAppId?: string;
 }): Promise<PathConflictResult> {
   const candidate = normalizeCandidate(input.path);
+  if (!candidate.startsWith("/")) {
+    return { available: false, conflict: { kind: "shape", message: "地址须以斜杠开头。" } };
+  }
+  const thirdParty = input.owner === "third-party-app";
   const appOwner = input.owner === "travel" || input.owner === "romance" ? input.owner : null;
+
+  const subtree = thirdParty || appOwner !== null;
 
   /*
     形状判据按归属分岔：页面 slug 允许父子路径、只收 ASCII 小写段，规则在
@@ -132,7 +152,7 @@ export async function checkPathConflicts(input: {
       ? pageSlugShapeProblem(candidate.replace(/^\//, ""))
       : appOwner
         ? (/^\/[a-z0-9][a-z0-9-]{0,62}$/.test(candidate) ? null : "根地址需要是一段小写路径，例如 /travel。")
-        : validatePathShape(candidate);
+        : thirdParty ? pageSlugShapeProblem(candidate.slice(1)) : validatePathShape(candidate);
 
   if (shapeProblem) {
     return { available: false, conflict: { kind: "shape", message: shapeProblem } };
@@ -143,35 +163,9 @@ export async function checkPathConflicts(input: {
     return { available: false, conflict: { kind: "reserved", message: `${candidate} 的首段是系统保留地址。` } };
   }
 
-  const appRoots = input.appRoots ?? await getWorkingAppPublicPaths();
-  const publishedRoots = await getAppPublicPaths();
-  for (const roots of [appRoots, publishedRoots]) {
-    for (const [app, root] of Object.entries(roots)) {
-      if (app !== appOwner && pathIsWithin(candidate, root)) {
-        return { available: false, conflict: { kind: "route", message: `${candidate} 位于另一个 App 的地址范围内。` } };
-      }
-    }
-  }
-
-  const ownCurrent = input.ownCurrent ? normalizeCandidate(input.ownCurrent) : null;
-
-  /* 路由：代码注册的页面。页面 slug 的公开地址是根下一段，与路由段数比较。 */
-  for (const pattern of ROUTE_PATTERNS) {
-    if (appOwner !== null && pathIsWithin(pattern, `/${appOwner}`) && candidate === `/${appOwner}`) continue;
-    if (collidesWith(candidate, pattern) || (appOwner !== null && pathIsWithin(pattern, candidate))) {
-      return {
-        available: false,
-        conflict: {
-          kind: "route",
-          message: `${candidate} 已经被另一个页面占用了，换一个地址。`,
-        },
-      };
-    }
-  }
-
   /* 保留前缀：候选落在该前缀下面也算被占。 */
-  for (const prefix of RESERVED_PREFIXES) {
-    if (candidate === prefix || candidate.startsWith(`${prefix}/`)) {
+  for (const prefix of PLATFORM_PREFIXES) {
+    if (pathIsWithin(candidate, prefix) || (subtree && pathIsWithin(prefix, candidate))) {
       return {
         available: false,
         conflict: {
@@ -182,19 +176,66 @@ export async function checkPathConflicts(input: {
     }
   }
 
+  const appRoots = input.appRoots ?? await getWorkingAppPublicPaths(input.tx);
+  const publishedRoots = await getAppPublicPaths(input.tx);
+  for (const roots of [appRoots, publishedRoots]) {
+    for (const [app, root] of Object.entries(roots)) {
+      if (app !== appOwner && (pathIsWithin(candidate, root) || pathIsWithin(root, candidate))) {
+        return { available: false, conflict: { kind: "route", message: `${candidate} 位于另一个 App 的地址范围内。` } };
+      }
+    }
+  }
+
+  const reader = input.tx ?? db;
+  const [extensionTable] = await reader.execute<{ exists: boolean }>(
+    sql`select to_regclass('public.installed_apps') is not null as exists`,
+  );
+  if (extensionTable?.exists) {
+    const claimed = await reader.select({ root: installedApps.publicNamespace }).from(installedApps)
+      .where(and(
+        input.ownAppId ? ne(installedApps.appId, input.ownAppId) : undefined,
+        sql`(${installedApps.publicNamespace} = ${candidate}
+          or starts_with(${installedApps.publicNamespace}, ${candidate + "/"})
+          or starts_with(${candidate}, ${installedApps.publicNamespace} || '/'))`,
+      )).limit(1);
+    if (claimed.length) {
+      return { available: false, conflict: { kind: "route", message: `${candidate} 与已认领的 App 地址范围冲突。` } };
+    }
+  }
+
+  const ownCurrent = input.ownCurrent ? normalizeCandidate(input.ownCurrent) : null;
+
+  /* 路由：代码注册的页面。页面 slug 的公开地址是根下一段，与路由段数比较。 */
+  for (const pattern of ROUTE_PATTERNS) {
+    if (appOwner !== null && pathIsWithin(pattern, `/${appOwner}`) && candidate === `/${appOwner}`) continue;
+    if (collidesWith(candidate, pattern) || (subtree && pathIsWithin(pattern, candidate))) {
+      return {
+        available: false,
+        conflict: {
+          kind: "route",
+          message: `${candidate} 已经被另一个页面占用了，换一个地址。`,
+        },
+      };
+    }
+  }
+
   /* 槽位：另一个功能当前配置的地址。 */
-  const values = input.slotValues ?? (await readSlotValues());
+  const [working, published] = await Promise.all([
+    input.slotValues ?? readSlotValues(false, input.tx),
+    readSlotValues(true, input.tx),
+  ]);
 
   for (const slot of PATH_SLOTS) {
     if (slot.id === input.ownSlotId) continue;
 
-    const slotPath = normalizeCandidate(currentPathOf(slot, values));
+    if (!input.ownSlotId && slot.owner === input.owner &&
+        candidate === ownCurrent && currentPathOf(slot, working) === candidate) continue;
 
-    if (slotPath !== candidate && !(appOwner && pathIsWithin(slotPath, candidate))) continue;
-
-    if (ownCurrent !== null && candidate === ownCurrent && slot.owner === input.owner) {
-      continue;
-    }
+    const matches = [working, published].some((values) => {
+      const path = normalizeCandidate(currentPathOf(slot, values));
+      return path === candidate || (subtree && (pathIsWithin(path, candidate) || pathIsWithin(candidate, path)));
+    });
+    if (!matches) continue;
 
     return {
       available: false,
@@ -218,14 +259,19 @@ export async function checkPathConflicts(input: {
   */
   const pageSlug = candidate.slice(1);
   const pageCondition =
-    appOwner
-      ? or(eq(pages.slug, pageSlug), sql`starts_with(${pages.slug}, ${pageSlug + "/"})`)
+    subtree
+      ? or(eq(pages.slug, pageSlug), sql`starts_with(${pages.slug}, ${pageSlug + "/"})
+        or starts_with(${pageSlug}, ${pages.slug} || '/')`)
       : eq(pages.slug, pageSlug);
 
-  const rows = await db
+  const rows = await reader
     .select({ id: pages.id })
     .from(pages)
-    .where(pageCondition)
+    .where(and(
+      pageCondition,
+      input.owner === "page" ? eq(pages.isHomepage, false) : undefined,
+      input.ownPageId ? ne(pages.id, input.ownPageId) : undefined,
+    ))
     .limit(1);
 
   const row = rows[0];
@@ -234,11 +280,7 @@ export async function checkPathConflicts(input: {
     排除自身：页面保存侧传 ownPageId；实时判定只拿得到自身当前地址，因此
     与槽位分支同一形状 —— 候选等于自身当前值时不算冲突。
   */
-  if (
-    row &&
-    row.id !== input.ownPageId &&
-    !(input.owner === "page" && ownCurrent !== null && candidate === ownCurrent)
-  ) {
+  if (row) {
     return {
       available: false,
       conflict: {

@@ -115,7 +115,8 @@ async function getSnapshotRow(reader: Transaction | typeof db = db): Promise<Sna
 */
 const COMMITTED_TTL_SECONDS = 30;
 
-export async function getCommittedSettings(): Promise<SiteSetting[] | null> {
+export async function getCommittedSettings(tx?: Transaction): Promise<SiteSetting[] | null> {
+  if (tx) return (await getSnapshotRow(tx))?.rows ?? null;
   return getOrSet(
     "settings:committed",
     { ttlSeconds: COMMITTED_TTL_SECONDS, tags: [COMMITTED_TAG] },

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 import { requireEditor } from "@/lib/auth/guard";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -39,7 +40,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 export async function checkPathAvailability(input: {
   for?: string;
   in?: PathOwner;
-  with?: { ownCurrentPath?: string };
+  with?: { ownCurrentPath?: string; ownPageId?: string };
 }): Promise<ActionResult<PathConflictResult>> {
   const auth = await requireEditor();
   if (!auth.ok) return auth;
@@ -68,10 +69,16 @@ export async function checkPathAvailability(input: {
     return fail("VALIDATION", "当前地址无效。");
   }
 
+  const ownPageId = extra.ownPageId;
+  if (ownPageId !== undefined && (owner !== "page" || !z.uuid().safeParse(ownPageId).success)) {
+    return fail("VALIDATION", "页面标识无效。");
+  }
+
   const result = await checkPathConflicts({
     path: candidate,
     owner: owner as PathOwner,
     ownCurrent: ownCurrentPath,
+    ownPageId: typeof ownPageId === "string" ? ownPageId : undefined,
   });
 
   return ok(result);

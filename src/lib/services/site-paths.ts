@@ -1,20 +1,25 @@
 import "server-only";
 
+import { db } from "@/lib/db";
 import { getDescriptor } from "@/lib/settings/registry";
 import { valueSchemaFor } from "@/lib/settings/schema";
 import {
   getSettingValue,
-  upsertSetting,
+  upsertSettingsAtomically,
+  invalidateSettings,
 } from "@/lib/services/settings";
 import {
   currentPathOf,
   PATH_SLOTS,
+  normalizePathname,
   pathSlot,
   slotsForOwner,
   type SlotPathValues,
 } from "@/lib/site-paths";
 import {
   checkPathConflicts,
+  lockPathClaims,
+  type PathTransaction,
   type PathConflict,
   type PathOwner,
 } from "@/lib/services/path-conflicts";
@@ -106,32 +111,24 @@ export async function saveSlotPath(
     return { ok: false, problems: { path: "地址不允许修改。" } };
   }
 
-  const values = await getSlotPathValues();
+  const result = await db.transaction(async (tx): Promise<PathWriteResult<string>> => {
+    await lockPathClaims(tx);
+    const result = await checkPathConflicts({
+      path: candidate,
+      owner: slot.owner as PathOwner,
+      ownSlotId: slot.id,
+      tx,
+    });
+    if (!result.available) {
+      return { ok: false, problems: { path: conflictMessage(result.conflict) } };
+    }
 
-  /*
-    占用判据走 `services/path-conflicts` 的统一内核：页面 slug、其他槽位当前值、
-    代码路由、保留前缀一次判完。此前只判路由与槽位，页面与槽位互不认识。
-  */
-  const result = await checkPathConflicts({
-    path: candidate,
-    owner: slot.owner as PathOwner,
-    ownSlotId: slot.id,
-    ownCurrent: currentPathOf(slot, values),
-    slotValues: values,
+    const value = normalizePathname(candidate.trim());
+    await writeRegisteredSetting(slot.settingKey, value, tx);
+    return { ok: true, value };
   });
-
-  if (!result.available) {
-    return {
-      ok: false,
-      problems: { path: conflictMessage(result.conflict) },
-    };
-  }
-
-  const value = candidate.trim();
-
-  await writeRegisteredSetting(slot.settingKey, value);
-
-  return { ok: true, value };
+  if (result.ok) invalidateSettings();
+  return result;
 }
 
 /**
@@ -186,6 +183,7 @@ function conflictMessage(conflict: PathConflict): string {
 async function writeRegisteredSetting(
   key: string,
   value: unknown,
+  tx: PathTransaction,
 ): Promise<void> {
   const descriptor = getDescriptor(key);
 
@@ -195,13 +193,13 @@ async function writeRegisteredSetting(
 
   if (!parsed.success) throw new Error(`「${descriptor.label}」的值不合法。`);
 
-  const result = await upsertSetting({
+  const result = await upsertSettingsAtomically([{
     key,
     value: parsed.data,
     category: descriptor.group,
     description: descriptor.description,
     exposure: descriptor.exposure,
-  });
+  }], tx);
 
   if (!result.ok) throw new Error(result.message);
 }

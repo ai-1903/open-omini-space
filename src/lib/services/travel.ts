@@ -830,20 +830,30 @@ async function loadBoundContent(track: TravelTrack): Promise<{
   return { articles, essays };
 }
 
-export async function getPublishedTravelRecord(input: {
-  by: { id: string };
-}): Promise<PublishedTravelRecord | null> {
+async function publishedTravelRow(id: string) {
   const [row] = await db
     .select()
     .from(travelTracks)
     .where(
       and(
-        eq(travelTracks.id, input.by.id),
+        eq(travelTracks.id, id),
         eq(travelTracks.published, true),
       ),
     )
     .limit(1);
 
+  return row ?? null;
+}
+
+export async function getPublishedTravelSummary(id: string): Promise<TravelRecordView | null> {
+  const row = await publishedTravelRow(id);
+  return row ? toRecordView(row) : null;
+}
+
+export async function getPublishedTravelRecord(input: {
+  by: { id: string };
+}): Promise<PublishedTravelRecord | null> {
+  const row = await publishedTravelRow(input.by.id);
   if (!row) return null;
 
   const bound = await loadBoundContent(row);
