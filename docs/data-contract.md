@@ -181,6 +181,10 @@ redact: (row) =>
 
 专栏公开详情按连接表排序，专栏与文章均须已发布。服务端读取为专栏页面提供显式字段投影。正文由现有文章入口读取，专栏接口只返回标题、地址、摘要和发布时间。专栏接口与分页见[文章专栏接口](articles/columns-api.md)。
 
+### App API v1
+
+`src/lib/data/api-v1.ts` 显式登记 App 可读集合，执行行级限制后复用集合投影与脱敏回调。受保护的文章与私密随笔从查询阶段排除。用户资料读取通过用户领域服务选取已授权用户的契约字段。App 注册、管理器配对、模板原文和防重放状态属于内部数据，无集合读入口。
+
 ## 7. 明确排除的集合
 
 - `identity_links`、`identity_totp_credentials`、`identity_recovery_codes`、`identity_webauthn_credentials` 按 `user_id` 用于绑定或第二因素流程，不提供全量列出接口。
