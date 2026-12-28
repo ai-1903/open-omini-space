@@ -1,184 +1,80 @@
-# icerya-space — local development stack
+# Open Omini Space Community — 自托管部署栈
 #
-#   docker compose up -d db     # database only, run the app with `pnpm dev`
-#   docker compose up --build   # 开发全栈，App 在 http://localhost:6600
-#
-# ⚠️ 这一份是**开发栈**。正式部署（含测试版）用另一份：
-#
-#   docker compose -f docker-compose.prod.yml up -d --build   # http://localhost:5500
-#
-# 两套是彼此独立的栈（各自的容器、网络、卷、数据库），所以端口也分开了：
-# 开发 6600 / 正式 5500。站主 2026-09-11 定的。
-#
-# ⚠️ **不要把它改回 6666。** 6666 与 6665/6667/6668/6669 都是 IRC 的保留端口，
-# Chrome / Edge / Firefox 把它们列在内部受限端口表里，**连接根本不会发出去**，
-# 报错是 `ERR_UNSAFE_PORT`。而这个错看起来像「服务挂了」—— 容器明明是 Up、
-# 端口明明在监听、`curl` 也返回 200，只有浏览器打不开。2026-09-12 撞过一次，
-# 从 6666 换到 6600（Safari 不受这份表限制，所以它在 6666 上是好的，
-# 这也是为什么同一个地址在两种浏览器里表现不同）。
-#
-# Runs on OrbStack (context: orbstack). Verified against Docker 29 / Compose v5.
+# 首次部署：
+#   docker compose up -d --wait db
+#   docker compose build app
+#   docker compose run --rm --no-deps app migrate
+#   docker compose up -d --wait app
+#   访问 http://localhost:5500
 
-name: icerya-space
+name: open-omini-space
 
 services:
   db:
     image: postgres:18-alpine
-    container_name: icerya-space-db
+    container_name: open-omini-space-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-icerya}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icerya_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-icerya_space}
-      # Deterministic collation — makes index ordering reproducible across hosts.
+      POSTGRES_USER: ${POSTGRES_USER:-omini}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omini_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-open_omini_space}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
-    ports:
-      - "${DB_PORT:-5433}:5432"
     volumes:
-      # Postgres 18+ expects the mount one level up: the image stores data in a
-      # major-version subdirectory (…/18/docker) so `pg_upgrade --link` works.
-      # Mounting …/data directly makes the entrypoint refuse to start.
       - db-data:/var/lib/postgresql
     healthcheck:
-      # Compose waits on this before starting `app`, so migrations never race the DB.
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-icerya} -d ${POSTGRES_DB:-icerya_space}",
+          "pg_isready -U ${POSTGRES_USER:-omini} -d ${POSTGRES_DB:-open_omini_space}",
         ]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
     networks:
-      - icerya-space
+      - open-omini-space
 
   app:
     build:
       context: .
       dockerfile: Dockerfile
-      target: dev
-    container_name: icerya-space-app
+      target: runner
+    container_name: open-omini-space-app
     restart: unless-stopped
-    # 容器里的 dev server 用 **webpack** 而不是 Turbopack 的默认值。
-    #
-    # 原因只有一个，但足够充分：Turbopack 在 bind mount 上的文件监听不可靠。改完
-    # 一个文件，它可能读到的是一份被截断的内容（编辑器写文件是「截断再写」，而事件
-    # 在内容落地前就到达），并且因为没有后续事件，这个坏版本会被一直用下去。症状是
-    # 报错指向源码里不存在的东西 —— 一个早就删掉的变量、一句语法正确的代码被说成
-    # 「字符串未闭合」—— 而 `cat` 出来、在宿主上跑 `tsc`，全都对。
-    #
-    # webpack 走的是 watchpack，它认 `WATCHPACK_POLLING`（下面那个环境变量，本来就
-    # 配着），用主动轮询而不是等 inotify 事件，因此不受这件事影响。
-    #
-    # 代价是首次编译比 Turbopack 慢。这份代价只落在容器里 —— `pnpm dev` 在宿主上跑
-    # 仍然是 Turbopack，`pnpm build` 也是。生产镜像里源码是 `COPY` 进去的，没有
-    # bind mount，也就没有这个问题。
-    command:
-      [
-        "pnpm",
-        "exec",
-        "next",
-        "dev",
-        "--hostname",
-        "0.0.0.0",
-        # ⚠️ 端口**不在这里** —— 见下面 environment 里的 `PORT`。
-        # 两处各写一遍就会漂移，而漂移的后果是自调用连到自己以外的端口上。
-      ]
-    environment:
-      # `db` is the compose service name — resolved by the internal network.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-icerya}:${POSTGRES_PASSWORD:-icerya_dev_password}@db:5432/${POSTGRES_DB:-icerya_space}
-      NEXT_TELEMETRY_DISABLED: "1"
-      # 应用**监听哪个端口** —— 由这里给，不再写在 command 的 `--port` 上。
-      #
-      # ── 为什么把它从 command 挪到这里 ───────────────────────────────────
-      # 统一身份中心的**自调用**（本站作为自己的 OIDC 客户端）要直连自己那几条
-      # 服务端地址（发现文档 / 换令牌 / JWKS），而**本站的对外地址在自己的容器里
-      # 访问不到**（2026-09-13 实测：容器内 localhost:3000 解析到 ::1 被拒；
-      # 对外那个 6600 是宿主的端口映射，容器里根本没有那个东西）。
-      #
-      # ⚠️ 但**不给它单配一个「内部地址」**：那会变成「站点地址」之外的第二个
-      # 真相来源，而两个来源一定会漂移（站主 2026-09-13 指出的）。
-      # 代码那边（lib/identity/oidc-client.ts 的 selfOrigin()）按 `PORT`
-      # **推**出 `http://127.0.0.1:${PORT}` —— 它自己监听在哪儿，就从哪儿访问
-      # 自己。这是运行时事实，不是部署决定，所以分发出去别人也不用改。
-      #
-      # 正式镜像本来就有 `ENV PORT=3000`（见 Dockerfile 的 runner 段），
-      # 这一行只是让**开发栈**与它一致。
-      PORT: "3000"
-      # The site's timezone. NOT cosmetic — the maintenance schedule depends on it.
-      #
-      # `maintenance.schedule` is stored as wall-clock strings from
-      # `<input type="datetime-local">`, which carry no offset. Node interprets them
-      # in the *runtime's* local zone, so without this the container runs on UTC and
-      # an admin picking "12:00" gets UTC 12:00 — 20:00 in the +08:00 they meant.
-      # The schedule then silently fails to fire, while the dashboard preview (which
-      # computes in the *browser's* zone) cheerfully reports that it should have.
-      # Two halves of the same feature disagreeing, with no error anywhere.
-      #
-      # Setting TZ makes the comparison, the formatting and the preview all agree.
-      # A named IANA zone rather than a fixed offset, so DST is handled by the
-      # platform. Override in .env for a site in another zone.
-      TZ: "${TZ:-Asia/Shanghai}"
-      # 全站主密钥（统一身份中心的根）。由 `pnpm identity:key` 生成**一次**，
-      # 写在宿主的 .env 里，再从这里传进容器。
-      #
-      # ⚠️ 刻意不在 Dockerfile 里生成它：那会把密钥写进**镜像层**（谁拿到镜像
-      # 谁就能提取），而且每次重建镜像都换一把 —— 用旧钥加密的数据会**静默地**
-      # 解不开。两条理由的完整版在 `scripts/ensure-system-key.ts` 的文件头。
-      #
-      # 没配置不会让站点起不来：`readSystemKey()` 返回 null，依赖它的加密能力
-      # 自动不可用（加密默认就是关的），其余功能照常。
-      SYSTEM_KEY: "${SYSTEM_KEY:-}"
-      WATCHPACK_POLLING: "true"
-      # pnpm 在跑 `pnpm dev` 之前会核对 node_modules 与 lockfile。改过 package.json
-      # 之后两者不一致，它就要把整个 node_modules 删掉重装 —— 而那一步在没有 TTY 的
-      # 容器里会停下来问「确定吗」，没人能回答，于是容器陷入重启循环，日志里只有一串
-      # ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY，看起来和依赖毫无关系。
-      #
-      # 容器里不存在「问一下用户」这个选项，所以直接告诉 pnpm 按非交互方式走。
-      CI: "true"
-      # No auth provider is configured yet, so the dashboard is reachable
-      # without signing in. The guard in src/lib/auth/guard.ts ignores this
-      # when NODE_ENV=production — this service runs the `dev` target.
-      ALLOW_ANONYMOUS_WRITES: "${ALLOW_ANONYMOUS_WRITES:-true}"
-    ports:
-      - "${APP_PORT:-6600}:3000"
-    volumes:
-      # Source is bind-mounted so edits hot-reload without rebuilding the image.
-      - .:/app
-      # Anonymous volume: shadows the host's node_modules with the container's
-      # own Linux-native copy, which is the one `pnpm install` populated.
-      - /app/node_modules
-      #
-      # Named, not anonymous. Two reasons, and the second one cost real time:
-      #
-      #   1. `.next` must NOT be the host's copy — the build output is
-      #      Linux-native and mixing the two platforms' artifacts breaks it.
-      #   2. It has to be *findable*. This directory holds the dev server's
-      #      cache, and a stale cache has to be wipeable with one obvious
-      #      command (`docker volume rm icerya-space-app-next`) rather than by
-      #      recreating the whole container with `--renew-anon-volumes`.
-      #
-      # The underlying staleness is fixed at the source now — see
-      # `experimental.turbopackFileSystemCacheForDev` in next.config.ts. This
-      # volume simply makes the remaining cases (a genuinely corrupt build
-      # tree) cheap to clear.
-      - app-next:/app/.next
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omini}:${POSTGRES_PASSWORD:-omini_change_me}@db:5432/${POSTGRES_DB:-open_omini_space}
+      NEXT_TELEMETRY_DISABLED: "1"
+      TZ: "${TZ:-Asia/Shanghai}"
+      SYSTEM_KEY: "${SYSTEM_KEY:-}"
+      OMINI_TELEMETRY_DISABLED: "${OMINI_TELEMETRY_DISABLED:-}"
+    ports:
+      - "${APP_PORT:-5500}:3000"
+    volumes:
+      - uploads:/app/storage/uploads
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks:
-      - icerya-space
+      - open-omini-space
 
 volumes:
   db-data:
-    name: icerya-space-db-data
-  # The container's own `.next`. Safe to delete outright — it is rebuilt on the
-  # next `up`. See the comment on the mount for when that is the right move.
-  app-next:
-    name: icerya-space-app-next
+    name: open-omini-space-db-data
+  uploads:
+    name: open-omini-space-uploads
 
 networks:
-  icerya-space:
-    name: icerya-space-net
+  open-omini-space:
+    name: open-omini-space-net

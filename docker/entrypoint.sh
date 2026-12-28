@@ -2,13 +2,12 @@
 #
 # Open Omini Space Community 启动脚本。
 #
-# 社区版采用标准 Docker 镜像覆盖升级模式，直接运行镜像内置产物（/opt/app-seed），
-# 不使用持久化 A/B 版本卷，也不内置在线热更新。
+# 社区版采用标准 Docker 镜像覆盖升级模式，直接运行镜像内置产物（/opt/app-seed）。
 #
 # 一次性子命令：
-#   docker compose -f docker-compose.prod.yml run --rm --no-deps app migrate
-#   docker compose -f docker-compose.prod.yml run --rm --no-deps app keygen
-#   docker compose -f docker-compose.prod.yml run --rm --no-deps app seed
+#   docker compose run --rm --no-deps app migrate
+#   docker compose run --rm --no-deps app keygen
+#   docker compose run --rm --no-deps app seed
 
 set -eu
 

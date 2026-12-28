@@ -2,7 +2,7 @@
 
 本文介绍 Omini Space Community 的自托管部署、数据库迁移与镜像覆盖升级方式。
 
-社区版采用标准的 Docker 镜像覆盖升级模式：应用代码随镜像更新，数据库与上传文件保存在独立命名卷中，不包含商业版的持久化 A/B 版本卷与后台一键在线升级功能。
+社区版采用标准的 Docker 镜像覆盖升级模式：应用代码随镜像更新，数据库与上传文件保存在独立命名卷中，不包含持久化 A/B 版本卷与后台在线热更新功能。
 
 ## 一、环境要求
 
@@ -32,19 +32,19 @@
 
 ```bash
 # 1. 启动数据库并等待就绪
-docker compose -f docker-compose.prod.yml up -d --wait db
+docker compose up -d --wait db
 
 # 2. 构建应用镜像
-docker compose -f docker-compose.prod.yml build app
+docker compose build app
 
 # 3. （可选）生成全站主密钥并写入 .env 中的 SYSTEM_KEY
-docker compose -f docker-compose.prod.yml run --rm --no-deps app keygen
+docker compose run --rm --no-deps app keygen >> .env
 
 # 4. 执行数据库迁移（必须在启动应用前完成）
-docker compose -f docker-compose.prod.yml run --rm --no-deps app migrate
+docker compose run --rm --no-deps app migrate
 
 # 5. 启动应用（默认监听 http://localhost:5500）
-docker compose -f docker-compose.prod.yml up -d --wait app
+docker compose up -d --wait app
 ```
 
 首次访问站点时，系统会自动跳转至初始化向导（`/oobe`），引导完成管理员账号创建与站点基础设置。
@@ -65,16 +65,16 @@ pnpm dev
 2. 获取新版本：执行 `git pull` 或拉取新版本预构建镜像。
 3. 构建或拉取镜像：
    ```bash
-   docker compose -f docker-compose.prod.yml build app
-   # 若使用自建镜像仓库，改为：docker compose -f docker-compose.prod.yml pull app
+   docker compose build app
+   # 若使用自建镜像仓库，改为：docker compose pull app
    ```
 4. 执行新增迁移：
    ```bash
-   docker compose -f docker-compose.prod.yml run --rm --no-deps app migrate
+   docker compose run --rm --no-deps app migrate
    ```
 5. 覆盖重启应用：
    ```bash
-   docker compose -f docker-compose.prod.yml up -d --wait app
+   docker compose up -d --wait app
    ```
 6. 验证与回滚：访问首页、后台设置与登录流程确认正常；若新版本启动异常，切回上一版本代码/镜像并按备份恢复数据库。
 

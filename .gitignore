@@ -1,5 +1,3 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
 # dependencies
 /node_modules
 /.pnp
@@ -16,8 +14,6 @@
 # next.js
 /.next/
 /out/
-
-# production
 /build
 
 # misc
@@ -30,81 +26,20 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files — `.env.example` is the committed template, so keep it tracked
+# env files
 .env*
 !.env.example
 
-# vercel
-.vercel
-
-# typescript
+# typescript / tooling
 *.tsbuildinfo
 next-env.d.ts
-
-# local pnpm store
+.vercel
 .pnpm-store/
-
-# ---------------------------------------------------------------------------
-# Agent instruction files
-# ---------------------------------------------------------------------------
-# 根目录协作规约纳入版本控制，其他代理生成文件继续忽略。
-AGENTS.md
-!/AGENTS.md
-CLAUDE.md
-
-# ---------------------------------------------------------------------------
-# User uploads
-# ---------------------------------------------------------------------------
-# Content uploaded at runtime (avatars, media library, site assets) is user
-# data, not source. It belongs in a volume or object store, never in the
-# repository.
-#
-# `storage/` and not `public/`: these files are served by the route handler in
-# `src/app/uploads/[...key]/route.ts`, not by Next's static file handler. A
-# production build snapshots `public/` at boot, so anything uploaded after the
-# server starts is 404 — the whole reason that route handler exists. The full
-# story is at the top of `src/lib/services/storage.ts`.
-/storage/
-
-# ⚠️ Do **NOT** widen this to `/public/`.
-#
-# `public/images/` holds **preset** assets — avatar.jpg, bg.jpg, hero.jpg and
-# the four gallery samples. They ship with a fresh install, `settings/hero.ts`
-# and `settings/profile.ts` reference them as defaults, and they belong in the
-# repository. The only thing under `public/` that is user data is `uploads/`
-# (the old home of runtime uploads), so it is ignored by itself below.
-/public/uploads/
-
-# Scratch space for one-off scripts.
 /.scratch/
 
-# ---------------------------------------------------------------------------
-# 发布包
-# ---------------------------------------------------------------------------
-# `scripts/build-release.mjs` 的产物：一个 tar.gz 加一份清单，放在这里。
-#
-# 它**不进版本控制**：包体是构建产物，而那份清单里带着一个哈希 —— 把哈希提交
-# 进仓库，等于每次打包都改一行，而那一行对读代码的人没有任何用。
-#
-# ⚠️ 打包脚本刻意**不把上传的文件带进包里**。理由不是省地方：那会让一个人的相册
-# 跟着发布包发到别人的机器上。见 `scripts/build-release.mjs` 的 RUNTIME_ONLY。
-/.release/
+# runtime user uploads
+/storage/
+/public/uploads/
 
-# `scripts/build-install-bundle.mjs` 的产物：发给站主的首次安装包。
-# 不进版本控制的理由与上面 `/.release/` 那条同源：两百兆的镜像产物。
-/.dist-install/
-
-# ---------------------------------------------------------------------------
-# 开放源代码清单
-# ---------------------------------------------------------------------------
-# `scripts/gen-licenses.mjs` 的产物，`pnpm build` 每次都会重新生成一份。
-#
-# 它**不进版本控制**，理由与上面 `.release/` 那条同源：内容是**按当前这台机器的
-# `node_modules/.pnpm` 现算的**（脚本第一段写明了「本次构建真正装进来的全部包」），
-# 所以两台机器装出来的条数本来就不一样 —— 实测 894 与 900 来回顶过两轮。
-# 提交进仓库等于每隔一轮就改一行，而那一行对读代码的人没有任何用，
-# 代价却是「构建完工作区就是脏的」变成常态，挡住发布脚本的前置检查。
-#
-# ⚠️ 它由 `typecheck` 与 `build` 各自先生成一次，所以新克隆的仓库照样跑得起来。
+# build-time generated license inventory
 /src/lib/legal/oss-inventory.json
-/.preflight.lock
