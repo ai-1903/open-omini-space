@@ -339,6 +339,20 @@ export async function reencryptUserSealedToCurrent(
   return { rewritten, alreadyCurrent };
 }
 
+export async function getDelegatedUserProfile(id: string): Promise<UserContract | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+
+  const [profile] = await db.select({
+    id: users.id,
+    uid: users.uid,
+    username: users.username,
+    nickname: users.nickname,
+    avatarUrl: users.avatarUrl,
+    role: users.role,
+  }).from(users).where(and(eq(users.id, id), eq(users.status, "active"))).limit(1);
+  return profile ? project(USER, profile) : null;
+}
+
 export async function getUserById(id: string): Promise<User | null> {
   if (!z.uuid().safeParse(id).success) return null;
 

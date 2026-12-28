@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { apiResponse, ApiV1Error, requestId } from "@/lib/api-v1/protocol";
+import { v1EndpointMethod } from "@/lib/api-v1/routes";
+import { appsDomain } from "@/lib/apps/runtime-contract";
 import { ADMIN_COOKIE } from "@/lib/auth/cookie-names";
 import { isSecureProtocol } from "@/lib/security/cookie-security";
 import {
@@ -68,6 +71,18 @@ import {
  *   二、没有设备 cookie 就发一个。
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  if (request.nextUrl.pathname === "/api/v1" || request.nextUrl.pathname.startsWith("/api/v1/")) {
+    const method = v1EndpointMethod(request.nextUrl.pathname);
+    if (!method || request.method !== method) {
+      const code = process.env.OMINI_APP_MANAGER_ENABLED !== "true" ? "MANAGER_NOT_INSTALLED"
+        : method ? "METHOD_NOT_ALLOWED" : "ENDPOINT_NOT_FOUND";
+      const response = apiResponse(requestId(), { error: new ApiV1Error(code) });
+      if (method) response.headers.set("Allow", method);
+      return new NextResponse(request.method === "HEAD" ? null : response.body, response);
+    }
+    return NextResponse.next();
+  }
+
   const gated = await maintenanceGate(request);
 
   if (gated !== null) return gated;
@@ -105,6 +120,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   headers.set(PATHNAME_HEADER, request.nextUrl.pathname);
 
   const response = NextResponse.next({ request: { headers } });
+
+  if (request.nextUrl.pathname.startsWith("/dashboard/apps/")) {
+    const domain = appsDomain(process.env.OMINI_APPS_DOMAIN);
+    // 仅允许 App 专属源，重定向至主站的嵌入文档也会被浏览器拦截。
+    response.headers.set("Content-Security-Policy", domain ? `frame-src https://*.${domain}` : "frame-src 'none'");
+  }
 
   if (!request.cookies.has(DEVICE_COOKIE)) {
     response.cookies.set(
@@ -272,6 +293,8 @@ p{margin:0;font-size:.8125rem;line-height:1.7;color:rgba(255,255,255,.55)}
  */
 export const config = {
   matcher: [
+    "/api/v1/:path*",
+    "/dashboard/apps/:path*",
     "/((?!_next/static|_next/image|_next/webpack-hmr|favicon.ico|uploads/|ice-img/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|txt|xml|webmanifest)$).*)",
   ],
 };

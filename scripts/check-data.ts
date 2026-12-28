@@ -416,6 +416,10 @@ const NOT_PLANNED: Record<string, string> = {
     「某个人喜欢过哪些东西」的数据。与 `keyring_entries` 那条判断是同一种情形。
   */
   likes: "点赞行，只有计数与「赞过没有」两个读法，没有对外列表读者",
+  app_manager_links: "App 管理器配对状态和凭据，控制面内部数据",
+  installed_apps: "App 注册和授权状态，控制面内部数据",
+  app_page_templates: "App 模板源与同步状态，由页面模板注册表验证",
+  app_rate_limits: "App 请求限流和防重放状态，控制面内部数据",
   identity_rate_limits: "限流计数，纯内部管道",
   identity_webauthn_challenges: "WebAuthn 挑战，短命且只在握手期间存在",
   identity_authorization_codes: "授权码，OAuth 流程内部状态",

@@ -6090,3 +6090,63 @@ export const bookReviewMeta = pgTable("book_review_meta", {
   check("book_review_meta_valid", sql`${table.rating} BETWEEN 1 AND 5
     AND length(btrim(${table.reviewTitle})) BETWEEN 1 AND 40 AND ${table.revision} >= 1`),
 ]);
+
+export const appManagerLinks = pgTable("app_manager_links", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  managerId: uuid("manager_id").notNull().unique(),
+  publicKey: text("public_key").notNull().unique(),
+  pairingCodeHash: text("pairing_code_hash").notNull().unique(),
+  endpointUrl: text("endpoint_url").notNull(),
+  status: text("status", { enum: ["active", "disconnected", "disabled"] }).notNull(),
+  lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
+  pairedAt: timestamp("paired_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("app_manager_links_status_check", sql`${table.status} in ('active', 'disconnected', 'disabled')`),
+  uniqueIndex("app_manager_links_active_unique").on(table.status).where(sql`${table.status} = 'active'`),
+]);
+
+export const installedApps = pgTable("installed_apps", {
+  appId: text("app_id").primaryKey(),
+  name: text("name").notNull(),
+  version: text("version").notNull(),
+  source: text("source", { enum: ["store", "developer", "trust-domain", "sideload"] }).notNull(),
+  runtimeTier: text("runtime_tier", { enum: ["light", "container"] }).notNull(),
+  status: text("status", { enum: ["pending_authorization", "active", "suspended", "revoked", "uninstalled"] }).notNull(),
+  manifestHash: text("manifest_hash").notNull(),
+  publicKey: text("public_key").unique(),
+  secretHash: text("secret_hash"),
+  allowedDomains: jsonb("allowed_domains").$type<string[]>().notNull().default([]),
+  grantedScopes: jsonb("granted_scopes").$type<string[]>().notNull().default([]),
+  ipcGrants: jsonb("ipc_grants").$type<unknown[]>().notNull().default([]),
+  dashboardEntry: jsonb("dashboard_entry"),
+  publicNamespace: text("public_namespace").unique(),
+  lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+}, (table) => [
+  check("installed_apps_source_check", sql`${table.source} in ('store', 'developer', 'trust-domain', 'sideload')`),
+  check("installed_apps_runtime_tier_check", sql`${table.runtimeTier} in ('light', 'container')`),
+  check("installed_apps_status_check", sql`${table.status} in ('pending_authorization', 'active', 'suspended', 'revoked', 'uninstalled')`),
+]);
+
+export const appPageTemplates = pgTable("app_page_templates", {
+  templateId: text("template_id").primaryKey(),
+  appId: text("app_id").notNull().references(() => installedApps.appId, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  description: text("description"),
+  yamlText: text("yaml_text").notNull(),
+  contentHash: text("content_hash").notNull(),
+  entryPath: text("entry_path").notNull(),
+  status: text("status", { enum: ["active", "disabled"] }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("app_page_templates_app_idx").on(table.appId),
+  check("app_page_templates_status_check", sql`${table.status} in ('active', 'disabled')`),
+]);
+
+export const appRateLimits = pgTable("app_rate_limits", {
+  bucketKey: text("bucket_key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull().default(1),
+}, (table) => [
+  index("app_rate_limits_window_idx").on(table.windowStart),
+  check("app_rate_limits_count_check", sql`${table.count} > 0`),
+]);

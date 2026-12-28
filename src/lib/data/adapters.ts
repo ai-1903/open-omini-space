@@ -73,6 +73,7 @@ import {
 } from "@/lib/services/romance";
 import {
   getPublishedTravelRecord,
+  getPublishedTravelSummary,
   listPublishedTravelRecords,
   type TravelBoundArticle,
   type TravelBoundEssay,
@@ -1385,7 +1386,7 @@ export const ADAPTERS: Record<string, Adapter> = {
     tables: ["travel_tracks", "travel_witnesses"],
     list: (query) => travelRecordRows(query, false),
     get: async (id) => {
-      const row = await getPublishedTravelRecord({ by: { id } });
+      const row = await getPublishedTravelSummary(id);
       return row ? toTravelRecordSummaryContract(row) : null;
     },
   },

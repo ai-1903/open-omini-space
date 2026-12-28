@@ -123,7 +123,7 @@ const MAX_LOG_LIMIT = 200;
  * 选后者。返回 `false` 而不是 `void`，是为了让探针能断言「未注册的类型确实没落库」，
  * 而不是只能靠读日志。
  */
-export async function recordEvent(input: RecordEventInput): Promise<boolean> {
+export async function recordEvent(input: RecordEventInput, executor?: Executor): Promise<boolean> {
   const definition = eventTypeById(input.type);
 
   if (!definition) {
@@ -154,7 +154,7 @@ export async function recordEvent(input: RecordEventInput): Promise<boolean> {
     人的评分（因为它对应的主体不存在），而它看起来完全正常。合起来之后要么都成、
     要么都不成。
   */
-  await db.transaction(async (tx) => {
+  const write = async (tx: Executor) => {
     if (refs.length > 0) {
       await touchSubjects(tx, refs, occurredAt);
     }
@@ -177,7 +177,10 @@ export async function recordEvent(input: RecordEventInput): Promise<boolean> {
       occurredAt,
       expiresAt,
     });
-  });
+  };
+
+  if (executor) await write(executor);
+  else await db.transaction(write);
 
   return true;
 }
