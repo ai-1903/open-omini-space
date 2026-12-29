@@ -1,6 +1,6 @@
 # Omini Space API v1 与第三方 App 沙箱体系规格
 
-状态：计划规格，尚未实现。代码基线：`icerya-space`（产品名 Omini Space）`v0.60.0-rc.3`（`main` 提交 `ba850c3`）。配套文档：[接口标准](api/README.md)、[接口目录](api/catalog.md)、[数据契约](data-contract.md)、[蝴蝶锁](butterfly-lock.md)、[A/B 更新](update.md)、[身份中心](identity-center/spec.md)、[云集成与位置服务](cloud-integration.md)。
+状态：API v1 契约已冻结（P1–P3 已落地，P4 生态运营按需增量扩展）。冻结基线：`icerya-space` `main` `c67828d`、`open-omini-space` `main` `53f8c5a`、`activate-icerya` `main` `64fdcc9`（已部署）。配套文档：[接口标准](api/README.md)、[接口目录](api/catalog.md)、[数据契约](data-contract.md)、[蝴蝶锁](butterfly-lock.md)、[A/B 更新](update.md)、[身份中心](identity-center/spec.md)、[云集成与位置服务](cloud-integration.md)。
 
 已确认的架构前提：
 
@@ -39,7 +39,7 @@ flowchart LR
   Manager -->|"出站 HTTPS (Signed CRL / 商店包)"| Cloud["Omini Cloud"]
 ```
 
-上图为计划模块拓扑；当前仓库仅具备 Core 侧基础能力，Manager 与第三方沙箱尚未实现。
+P1–P3 已完成 Core 协议面、可选 Manager 沙箱与 IPC、SDK/CLI、受限容器代理规范及云端激活服接口；后续仅保留真实泛域名 TLS 联调与受限容器代理实测，以及按需增量扩展（不破坏 v1 契约）。
 
 ## 第 2 章：`.omniapp` 包规范、`manifest.json` 与四层签名体系
 
@@ -377,3 +377,19 @@ export type BridgeMessage = {
 
 - 索引字段：`schema: "omini.sideload-repo/v1"`、`name`、`updatedAt`、`apps[]`（含 `appId`、`version`、`downloadUrl`、`sha256`、`trustTier`、`summary`）。
 - 信任与审批：从自定义仓库扫描并安装的 App 仍按 `sideload` 或 `developer` / `trust-domain` 执行验签，首次接入强制进入 `pending_authorization` 由管理员审批。
+
+## 第 8 章：API v1 冻结边界与变更规则
+
+### 8.1 已冻结的 v1 稳定面
+
+1. 清单与打包格式：`omini.app-manifest/v1`（含 `build`、`author`、`platform`、`homepage`、`license`、`extra`）、`.omniapp`（`.tar.gz`）目录布局与 `checksums.sha256` 规范。
+2. 对外与控制面协议：`/api/v1/*` 统一 `{ ok, data }` / `{ ok, error }` 信封、5 类错误码、Ed25519 签名规范串与防重放窗口（±300s）。
+3. 宿主桥接与跨 App 通信：`omini-bridge/v1` 的 `postMessage` 协议与 Manager IPC 总线（`inbox/` 拷贝隔离）。
+4. 侧载仓库协议：`omini.sideload-repo/v1` 只读索引格式与 SSRF 校验边界。
+5. 云端密钥隔离与开发者门户：`store-`、`crl-`、`devca-`、`ent-` 四类独立密钥前缀，以及 `activate-icerya` 的 `DeveloperPortalApi` 路径。
+
+### 8.2 变更与前向兼容规则
+
+1. 所有签名对象（`manifest.json`、`cert-chain.json`、Signed CRL、`ent-` 票据）统一先对原始完整 JSON（移除 `signature` 字段后）执行 Ed25519 验签，再以非严格 schema 解析并忽略未知字段。
+2. P4 及后续演进仅允许增量新增可选字段、新端点、新事件或新管理界面，不得删改既有 `v1` 字段语义或错误码；如确需破坏性变更，必须升版至 `/api/v2/*`。
+3. 尚待联调的运行项（真实泛域名 TLS `iframe` 端到端验证、受限容器代理接入 Manager 生命周期、Dashboard 商店/拖拽侧载 UI）不阻塞 `v1` 契约冻结。

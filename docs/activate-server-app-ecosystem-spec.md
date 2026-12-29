@@ -1,6 +1,6 @@
 # 激活服务器 App 生态改制规格
 
-状态：计划规格，尚未实现。适用对象：独立的激活与更新服务器项目（默认地址见 `src/lib/activation/server.ts` 的 `activationBaseUrl()`）。配套文档：[Omini App 与 API v1 规格](omini-app-v1-spec.md)、[接口标准](api/README.md)、[A/B 更新](update.md)、[蝴蝶锁](butterfly-lock.md)。
+状态：v1 契约已冻结并上线部署（`activate-icerya` `main` `64fdcc9`，运行于 `OminiTotal`）。适用对象：独立的激活与更新服务器项目（默认地址见 `src/lib/activation/server.ts` 的 `activationBaseUrl()`）。配套文档：[Omini App 与 API v1 规格](omini-app-v1-spec.md)、[接口标准](api/README.md)、[A/B 更新](update.md)、[蝴蝶锁](butterfly-lock.md)。
 
 ## 第 1 章：改制目标与边界
 
