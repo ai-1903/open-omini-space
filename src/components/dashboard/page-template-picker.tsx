@@ -73,8 +73,8 @@ export function PageTemplatePicker({
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="surface-scrim fixed inset-0 z-50 bg-black/40" />
-        <Dialog.Viewport className="fixed inset-0 z-50 grid place-items-center p-3 sm:p-6">
-          <Dialog.Popup initialFocus={search} className="flex max-h-[min(85dvh,44rem)] w-full max-w-xl flex-col gap-3 rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg sm:p-5">
+        <Dialog.Viewport className="fixed inset-0 z-50 grid grid-cols-1 place-items-center p-3 sm:p-6">
+          <Dialog.Popup initialFocus={search} className="flex max-h-[min(85dvh,44rem)] w-full min-w-0 max-w-[min(36rem,calc(100vw-1.5rem))] flex-col gap-3 rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg sm:max-w-xl sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <Dialog.Title className="text-base font-semibold">选择页面模板</Dialog.Title>
               <Dialog.Close render={<Button type="button" variant="ghost" size="sm" />}>关闭</Dialog.Close>
