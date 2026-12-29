@@ -70,6 +70,11 @@ acme-gallery-1.2.0.omniapp  (.tar.gz)
   "id": "dev.acme.gallery",
   "name": "Acme 相册增强",
   "version": "1.2.0",
+  "build": 101,
+  "author": "Acme Studio",
+  "platform": "unified",
+  "homepage": "https://example.org/acme-gallery",
+  "license": "MIT",
   "apiVersion": "v1",
   "coreVersionRange": ">=0.60.0 <1.0.0",
   "runtimeTier": "light",
@@ -121,7 +126,7 @@ acme-gallery-1.2.0.omniapp  (.tar.gz)
 }
 ```
 
-标识与边界规则：`id` 为小写点分反向域名（`/^[a-z][a-z0-9]*(\.[a-z0-9-]+){2,}$/`），最大 64 字符；`ui.dashboardEntry.path` 与 `pageTemplates[].entryPath` 必须为 `dist/` 下相对路径，禁止含 `..` 或查询协议。`trustTier` 仅为包声明，最终等级以 Manager 验签结果为准。
+标识与边界规则：`id` 为小写点分反向域名（`/^[a-z][a-z0-9]*(\.[a-z0-9-]+){2,}$/`），最大 64 字符；`build`、`author`、`platform`（`x86-64`、`arm`、`unified`）、`homepage`、`license` 均为可选元数据；`extra` 为开发者自定义扩展区，管理器不解析内部键值。清单、证书与吊销清单均采用向前兼容解析：验签必须覆盖剥离 `signature` 后的原始完整 JSON，解析时忽略未知新增字段。`ui.dashboardEntry.path` 与 `pageTemplates[].entryPath` 必须为 `dist/` 下相对路径，禁止含 `..` 或查询协议。`trustTier` 仅为包声明，最终等级以 Manager 验签结果为准。
 
 ### 2.3 四层信任模型与验签流程
 
@@ -361,5 +366,14 @@ export type BridgeMessage = {
 
 同步维护 `scripts/community-manifest.mjs` 的剥离边界：
 
-- 保留进 `open-omini-space`：`/api/v1/*` 开放协议与错误码、`installed_apps` / `app_page_templates` / `app_manager_links` 表与配对接口、侧载与信任域校验规范、`PageTemplatePicker`、动态侧边栏与跨源 `iframe` 宿主（`omini-bridge/v1`）。
-- 留在商业与官方分发侧：闭源 Omini App Manager 商店版镜像、Omini Store 签名私钥与官方仓库接入、付费 App 授权票据校验服务、云端 CRL 签名服务端。
+- 闭源独立发布：Omini App Manager 以独立可选 Docker 镜像形式闭源发布，仅通过开放的 `/api/v1/manager/*` 协议与 Core 双向通信，`packages/omini-app-manager/` 源码不进入 `open-omini-space`。
+- 仅在商业与官方分发侧发行：官方 Omini Store 界面与商店目录服务、Omini Store 签名私钥、付费 App 授权票据校验服务、云端 CRL 签名服务端。
+- 保留进 `open-omini-space`：`/api/v1/*` 开放协议与错误码、`installed_apps` / `app_page_templates` / `app_manager_links` 表与配对接口、可选安装闭源 Omini App Manager 的集成接缝、侧载与信任域校验规范、自定义侧载仓库扫描接口预留、`PageTemplatePicker`、动态侧边栏与跨源 `iframe` 宿主（`omini-bridge/v1`）。
+- 账号与付费边界：Open Omini Space 可接入 Omini ID 登录并下载免费 App（含内置增值），下载付费 App 必须验证商业闭源软件许可。
+
+### 7.4 自定义侧载仓库扫描接口预留
+
+自定义侧载仓库归属侧载通道，预留只读索引协议 `omini.sideload-repo/v1` 供 Manager 后续扫描与拉取（必须经 SSRF 防护与流式大小校验）：
+
+- 索引字段：`schema: "omini.sideload-repo/v1"`、`name`、`updatedAt`、`apps[]`（含 `appId`、`version`、`downloadUrl`、`sha256`、`trustTier`、`summary`）。
+- 信任与审批：从自定义仓库扫描并安装的 App 仍按 `sideload` 或 `developer` / `trust-domain` 执行验签，首次接入强制进入 `pending_authorization` 由管理员审批。
