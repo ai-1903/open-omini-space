@@ -136,6 +136,7 @@ export type NavLink = {
    * 页面渲染里，用户没点也会多出一行。停用之后侧边栏不发预取请求。
    */
   noPrefetch?: boolean;
+  fullDocument?: boolean;
   /** 见 `NavVisibleWhen`。不给表示这一项始终显示。 */
   visibleWhen?: NavVisibleWhen;
 };
