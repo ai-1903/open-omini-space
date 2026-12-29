@@ -1,0 +1,17 @@
+schema: icerya.page-template/v1
+id: dev.example.hello.page
+label: Hello 示例页面
+owner: dev.example.hello
+version: 1
+description: 通过 app-iframe 块嵌入 Hello 示例 App 的页面入口。
+body: HIDE
+chrome:
+  siteChrome: true
+  width: content
+  toc: false
+blocks:
+  - type: app-iframe
+    appId: dev.example.hello
+    entryPath: /pages/hello.html
+    height: 480
+    autoResize: true

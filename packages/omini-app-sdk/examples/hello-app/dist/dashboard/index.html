@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello 示例 App</title>
+  <style>
+    body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; }
+    .card { border: 1px solid #d4d4d8; border-radius: 8px; padding: 16px; }
+    [data-theme="dark"] body { background: #18181b; color: #f4f4f5; }
+    [data-theme="dark"] .card { border-color: #3f3f46; }
+    [data-theme="dark"] a, [data-theme="dark"] button { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Hello 示例 App</h1>
+    <p>主题：<strong id="theme">未知</strong></p>
+    <p>语言：<strong id="locale">未知</strong></p>
+    <p>App：<strong id="app-id">未知</strong></p>
+    <button id="notify" type="button">发送通知</button>
+    <p><a href="/index.html" id="home-link">返回</a></p>
+  </main>
+  <script>
+    (function () {
+      "use strict";
+      // 宿主的站点源由 App 在构建时确定；也可在开发时通过 ?hostOrigin= 传入。
+      var params = new URLSearchParams(window.location.search);
+      var hostOrigin = params.get("hostOrigin") || "https://your-site.example";
+      var protocol = "omini-bridge/v1";
+      var sequence = 0;
+
+      function send(method, type, payload) {
+        var message = { protocol: protocol, id: "hello-" + (++sequence), type: type, method: method };
+        if (payload !== undefined) message.payload = payload;
+        window.parent.postMessage(message, hostOrigin);
+      }
+
+      function applyInit(payload) {
+        if (!payload || typeof payload !== "object") return;
+        if (payload.ready === false) return;
+        if (payload.theme === "light" || payload.theme === "dark") {
+          document.documentElement.dataset.theme = payload.theme;
+          document.getElementById("theme").textContent = payload.theme;
+        }
+        if (typeof payload.locale === "string") {
+          document.getElementById("locale").textContent = payload.locale;
+        }
+        if (payload.context && typeof payload.context.appId === "string") {
+          document.getElementById("app-id").textContent = payload.context.appId;
+        }
+      }
+
+      window.addEventListener("message", function (event) {
+        if (event.origin !== hostOrigin || event.source !== window.parent) return;
+        var data = event.data;
+        if (!data || typeof data !== "object" || data.protocol !== protocol) return;
+        if (data.type === "event" && data.method === "host:init") applyInit(data.payload);
+      });
+
+      if (window.parent !== window) {
+        send("app:ready", "event");
+        send("ui.resize", "request", { height: 260 });
+        document.getElementById("notify").addEventListener("click", function () {
+          send("ui.toast", "request", { level: "success", message: "来自 Hello 示例 App 的通知。" });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+{
+  "schema": "omini.app-manifest/v1",
+  "id": "dev.example.hello",
+  "name": "Hello 示例 App",
+  "version": "1.0.0",
+  "build": 1,
+  "author": "Example Developer",
+  "platform": "unified",
+  "homepage": "https://example.org/omini-hello",
+  "license": "MIT",
+  "apiVersion": "v1",
+  "coreVersionRange": ">=0.60.0 <1.0.0",
+  "runtimeTier": "light",
+  "trustTier": "sideload",
+  "description": "最小 light 层示例 App，包含一个后台入口与一个页面模板。",
+  "permissions": {
+    "coreScopes": [],
+    "userScopes": []
+  },
+  "ui": {
+    "dashboardEntry": {
+      "label": "Hello 示例",
+      "icon": "puzzle",
+      "path": "/dashboard/index.html"
+    },
+    "pageTemplates": [
+      {
+        "id": "dev.example.hello.page",
+        "file": "templates/hello.yaml",
+        "entryPath": "/pages/hello.html"
+      }
+    ]
+  },
+  "ipc": {
+    "exports": [],
+    "imports": []
+  },
+  "extra": {}
+}

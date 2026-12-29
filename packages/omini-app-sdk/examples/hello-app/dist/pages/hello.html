@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello 示例页面</title>
+  <style>
+    body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; color: #18181b; }
+    .card { border: 1px solid #d4d4d8; border-radius: 8px; padding: 16px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Hello 示例页面</h1>
+    <p>此页面由页面模板中的 app-iframe 块嵌入。</p>
+    <p id="lang"></p>
+  </main>
+  <script>
+    document.getElementById("lang").textContent = "浏览器语言：" + (navigator.language || "未知");
+  </script>
+</body>
+</html>
