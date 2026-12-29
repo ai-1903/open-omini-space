@@ -4,7 +4,15 @@ export type OminiAppPlatform = "x86-64" | "arm" | "unified";
 
 export type OminiAppTrustTier = "store" | "developer" | "trust-domain" | "sideload";
 
-export type OminiAppRuntimeTier = "light";
+export type OminiAppRuntimeTier = "light" | "container";
+
+export interface OminiAppContainerSpec {
+  image: string;
+  port: number;
+  memoryMb: number;
+  cpus: number;
+  healthPath: string;
+}
 
 export interface OminiAppPermissionScopes {
   coreScopes: string[];
@@ -65,6 +73,7 @@ export interface OminiAppManifest {
   apiVersion: "v1";
   coreVersionRange: string;
   runtimeTier: OminiAppRuntimeTier;
+  container?: OminiAppContainerSpec;
   trustTier: OminiAppTrustTier;
   description?: string;
   permissions: OminiAppPermissionScopes;
