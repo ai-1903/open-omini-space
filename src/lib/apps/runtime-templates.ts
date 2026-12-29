@@ -49,7 +49,7 @@ export async function runtimeTemplates(id?: string) {
 
       const problem = runtimeAppProblem(row, siteUrl);
       const origin = resolveAppOrigin(row.appId, siteUrl, process.env.OMINI_APPS_DOMAIN);
-      const active = !problem && row.templateStatus === "active" && row.runtimeTier === "light" && origin !== null;
+      const active = !problem && row.templateStatus === "active" && origin !== null;
       return [{ ...row, template, origin: active ? origin : null, problem, available: active }];
     });
   } catch {

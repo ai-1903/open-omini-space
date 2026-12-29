@@ -57,7 +57,6 @@ export async function activeRuntimeApps() {
     status: installedApps.status,
   }).from(installedApps).where(and(
     eq(installedApps.status, "active"),
-    eq(installedApps.runtimeTier, "light"),
   )).orderBy(installedApps.appId);
 }
 
@@ -107,7 +106,7 @@ export async function approveRuntimeApp(input: {
     if (app.manifestHash !== input.manifestHash || sha256(app.publicKey) !== input.keyFingerprint) {
       return fail("CONFLICT", "App 清单或公钥已更新，请刷新页面后重试。");
     }
-    if ((app.status !== "active" && app.status !== "pending_authorization") || app.runtimeTier !== "light" ||
+    if ((app.status !== "active" && app.status !== "pending_authorization") ||
         runtimeAppProblem({ ...app, status: "active" }, siteUrl)) return fail("FORBIDDEN", "App 当前不可授权。");
 
     const requested = readPolicy(app.ipcGrants).declaration.scopes;

@@ -75,7 +75,7 @@ const appSyncSchema = z.strictObject({
   name: z.string().trim().min(1).max(120),
   version: z.string().regex(/^[0-9][a-zA-Z0-9.+-]{0,63}$/),
   source: z.enum(["store", "developer", "trust-domain", "sideload"]),
-  runtimeTier: z.literal("light"),
+  runtimeTier: z.enum(["light", "container"]),
   status: z.enum(["pending_authorization", "active", "suspended", "revoked", "uninstalled"]),
   manifestHash: z.string().regex(HASH_PATTERN),
   publicKey: publicKeySchema,
@@ -200,7 +200,7 @@ export async function managerHealth(managerId: string) {
     .returning({ id: appManagerLinks.id });
   if (!row) throw new ApiV1Error("MANAGER_NOT_INSTALLED");
   const site = await configuredSiteUrl();
-  const apps = (await db.select().from(installedApps)).filter(a => a.runtimeTier === "light" && !runtimeAppProblem(a, site))
+  const apps = (await db.select().from(installedApps)).filter(a => !runtimeAppProblem(a, site))
     .map(a => ({ appId: a.appId, identity: appIdentity(a), grants: readPolicy(a.ipcGrants).grants }));
   return { apps, locked: false, maintenance: false, version: APP_VERSION, time: new Date().toISOString() };
 }

@@ -123,7 +123,7 @@ export async function handleV1(
         await recordEvent({ type: "app.domain_mismatch", metadata: { appId: id } });
       }
       if (problem) throw new ApiV1Error(problem);
-      if (app.runtimeTier !== "light" || !Array.isArray(app.grantedScopes) ||
+      if (!Array.isArray(app.grantedScopes) ||
           !app.grantedScopes.every((scope) => typeof scope === "string")) throw new ApiV1Error("SCOPE_DENIED");
       caller.appId = id;
       caller.scopes = app.grantedScopes;
