@@ -5,6 +5,7 @@ import { sha256 } from "@/lib/api-v1/signature";
 import { requireEditor } from "@/lib/auth/guard";
 import { AppIframeHost } from "@/components/dashboard/app-iframe-host";
 import { resolveAppOrigin } from "@/lib/apps/origin";
+import { readPolicy } from "@/lib/apps/ipc-policy";
 import { appIframeRenderProps } from "@/lib/apps/page-render-plan";
 import { appIdSchema, dashboardEntrySchema, entryPathSchema } from "@/lib/apps/runtime-contract";
 import { activeManager, configuredSiteUrl, findRuntimeApp, runtimeAppProblem } from "@/lib/apps/runtime-store";
@@ -21,6 +22,7 @@ async function appFrame(appId: string, slug: string[] | undefined) {
     const authorization = actor.data.role === "admin" && app.publicKey &&
       (app.status === "active" || app.status === "pending_authorization")
       ? { appId, manifestHash: app.manifestHash, keyFingerprint: sha256(app.publicKey),
+          requested: readPolicy(app.ipcGrants).declaration.scopes,
           scopes: Array.isArray(app.grantedScopes) ? app.grantedScopes.filter((scope) => typeof scope === "string") : [],
           pending: app.status === "pending_authorization" }
       : null;

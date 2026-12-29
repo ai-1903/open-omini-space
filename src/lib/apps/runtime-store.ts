@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 
 import { ed25519PublicKey, sha256 } from "@/lib/api-v1/signature";
 import { db } from "@/lib/db";
@@ -9,6 +9,8 @@ import { fail, ok } from "@/lib/errors";
 import { recordEvent } from "@/lib/services/security-events";
 import { getCommittedSettingValue } from "@/lib/services/settings";
 
+import { z } from "zod";
+import { readPolicy, type ConsoleApp, type grant } from "./ipc-policy";
 import { appIdSchema, trustsSiteDomain } from "./runtime-contract";
 
 export async function activeManager() {
@@ -108,6 +110,8 @@ export async function approveRuntimeApp(input: {
     if ((app.status !== "active" && app.status !== "pending_authorization") || app.runtimeTier !== "light" ||
         runtimeAppProblem({ ...app, status: "active" }, siteUrl)) return fail("FORBIDDEN", "App 当前不可授权。");
 
+    const requested = readPolicy(app.ipcGrants).declaration.scopes;
+    if (input.scopes.some(scope => !requested.includes(scope))) return fail("FORBIDDEN", "权限未声明。");
     const [updated] = await tx.update(installedApps)
       .set({ status: "active", grantedScopes: input.scopes })
       .where(eq(installedApps.appId, input.appId)).returning({ id: installedApps.appId });
@@ -117,6 +121,57 @@ export async function approveRuntimeApp(input: {
       metadata: { appId: input.appId, manifestHash: input.manifestHash, scopes: input.scopes },
     }, tx))) throw new Error("App 授权写入失败。");
 
+    return ok();
+  });
+}
+
+type App = typeof installedApps.$inferSelect;
+export function appIdentity(app: Pick<App, "manifestHash" | "publicKey" | "source">) {
+  return sha256(JSON.stringify([app.manifestHash, app.publicKey, app.source]));
+}
+
+export async function listInstalledAppsForAdmin(): Promise<ConsoleApp[]> {
+  const rows = await db.select().from(installedApps).orderBy(installedApps.appId);
+  return rows.map((app) => ({
+    appId: app.appId, name: app.name, version: app.version, status: app.status,
+    source: app.source, manifestHash: app.manifestHash, identity: appIdentity(app),
+    keyFingerprint: sha256(app.publicKey ?? ""), granted: z.array(z.string()).parse(app.grantedScopes),
+    ...readPolicy(app.ipcGrants),
+  }));
+}
+
+type Change = { appId: string; userId: string; reason?: string };
+async function stopApp(input: Change, status: "suspended" | "revoked") {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(installedApps).set({ status, grantedScopes: [], ipcGrants: [] })
+      .where(and(eq(installedApps.appId, input.appId), inArray(installedApps.status,
+        status === "revoked" ? ["active","pending_authorization","suspended"] : ["active","pending_authorization"])))
+      .returning({ id: installedApps.appId });
+    if (!row) return fail("CONFLICT", "App 状态已更改。");
+    if (!await recordEvent({ type: status === "revoked" ? "app.revoked" : "app.suspended",
+      userId: input.userId, metadata: { appId: input.appId, reason: input.reason ?? "" } }, tx)) throw Error("审计失败");
+    return ok();
+  });
+}
+export const suspendRuntimeApp = (input: Change) => stopApp(input, "suspended");
+export const revokeRuntimeApp = (input: Change) => stopApp(input, "revoked");
+
+export async function updateAppIpcGrants(input: Change & { identity: string; grants: z.infer<typeof grant>[] }) {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(installedApps).orderBy(installedApps.appId).for("update");
+    const source = rows.find(a => a.appId === input.appId);
+    if (!source || source.status !== "active" || appIdentity(source) !== input.identity) return fail("CONFLICT", "来源 App 已更改。");
+    const { declaration } = readPolicy(source.ipcGrants);
+    for (const g of input.grants) {
+      const target = rows.find(a => a.appId === g.targetAppId);
+      if (!target || target === source || target.status !== "active" || appIdentity(target) !== g.targetIdentity ||
+          !declaration.imports.some(i => i.targetAppId === target.appId && i.capability === g.capability) ||
+          !readPolicy(target.ipcGrants).declaration.exports.includes(g.capability)) return fail("FORBIDDEN", "App 未声明此能力。");
+    }
+    const [saved] = await tx.update(installedApps).set({ ipcGrants: [{ declaration, grants: input.grants }] })
+      .where(eq(installedApps.appId, source.appId)).returning({ id: installedApps.appId });
+    if (!saved || !await recordEvent({ type: "app.authorized", userId: input.userId,
+      metadata: { appId: source.appId, grants: input.grants } }, tx)) throw Error("授权失败");
     return ok();
   });
 }

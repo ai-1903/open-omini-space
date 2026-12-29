@@ -1,9 +1,12 @@
 import "server-only";
 
 import { createPublicKey, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { declaration, readPolicy } from "@/lib/apps/ipc-policy";
+import { appIdentity, configuredSiteUrl, runtimeAppProblem } from "@/lib/apps/runtime-store";
+import { fail, ok } from "@/lib/errors";
 import { appIdSchema, dashboardEntrySchema, entryPathSchema } from "@/lib/apps/runtime-contract";
 import { HASH_PATTERN, TEMPLATE_ID_PATTERN, TEMPLATE_MAX_FILE_BYTES, hashTemplateText, parseTemplateYaml } from "@/lib/apps/template-schema";
 import { db } from "@/lib/db";
@@ -80,10 +83,11 @@ const appSyncSchema = z.strictObject({
   dashboardEntry: dashboardEntrySchema.nullable(),
   publicNamespace: z.string().max(120).regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/).nullish(),
   lastVerifiedAt: z.iso.datetime().nullable(),
+  ipc: declaration.optional(),
   templates: z.array(templateSyncSchema).max(25),
 });
 
-export const registrySyncSchema = z.strictObject({ apps: z.array(appSyncSchema).max(50) });
+export const registrySyncSchema = z.strictObject({ apps: z.array(appSyncSchema).max(50), quarantine: z.array(appIdSchema).max(50).optional() });
 
 type RegistryAudit = { type: "app.installed" | "app.suspended" | "app.revoked"; appId: string };
 
@@ -118,7 +122,7 @@ export async function syncRegistry(managerId: string, input: z.infer<typeof regi
 
     const audit: RegistryAudit[] = [];
     for (const app of input.apps) {
-      const { templates, ...inputRow } = app;
+      const { templates, ipc, ...inputRow } = app;
       const [previous] = await tx.select().from(installedApps).where(eq(installedApps.appId, app.appId)).for("update");
       const namespace = app.publicNamespace ?? previous?.publicNamespace ?? null;
       if (namespace !== null && namespace !== previous?.publicNamespace) {
@@ -133,6 +137,8 @@ export async function syncRegistry(managerId: string, input: z.infer<typeof regi
       const sameManifest = previous?.manifestHash === app.manifestHash &&
         previous.source === app.source && previous.publicKey === app.publicKey;
       const status = previous?.status === "revoked" ? "revoked"
+        : previous?.status === "suspended" && app.status !== "revoked" &&
+          !z.tuple([z.strictObject({ quarantine: z.literal(true) })]).safeParse(previous.ipcGrants).success ? "suspended"
         : app.status !== "active" ? app.status
         : sameManifest && previous.status === "active" ? "active"
         : !previous && app.source === "store" ? "active"
@@ -144,8 +150,10 @@ export async function syncRegistry(managerId: string, input: z.infer<typeof regi
         status,
         publicNamespace: namespace,
         lastVerifiedAt: verifiedAt,
-        grantedScopes: sameManifest ? previous.grantedScopes : [],
-        ipcGrants: sameManifest ? previous.ipcGrants : [],
+        grantedScopes: sameManifest && ipc ? z.array(z.string()).parse(previous.grantedScopes).filter(s => ipc.scopes.includes(s)) : [],
+        ipcGrants: ipc ? [{ declaration: ipc, grants: sameManifest &&
+          JSON.stringify(readPolicy(previous.ipcGrants).declaration) === JSON.stringify(ipc)
+          ? readPolicy(previous.ipcGrants).grants : [] }] : [],
       } satisfies typeof installedApps.$inferInsert;
 
       await tx.insert(installedApps).values(row).onConflictDoUpdate({
@@ -161,6 +169,12 @@ export async function syncRegistry(managerId: string, input: z.infer<typeof regi
       if (status !== previous?.status && (status === "suspended" || status === "revoked")) {
         audit.push({ type: status === "suspended" ? "app.suspended" : "app.revoked", appId: app.appId });
       }
+    }
+    for (const appId of input.quarantine ?? []) {
+      const [changed] = await tx.update(installedApps).set({ status: "suspended", grantedScopes: [], ipcGrants: [{ quarantine: true }] })
+        .where(and(eq(installedApps.appId, appId), inArray(installedApps.status, ["active", "pending_authorization"])))
+        .returning({ id: installedApps.appId });
+      if (changed) audit.push({ type: "app.suspended", appId });
     }
     for (const event of audit) {
       if (!(await recordEvent({ type: event.type, metadata: { appId: event.appId, managerId } }, tx))) {
@@ -185,5 +199,20 @@ export async function managerHealth(managerId: string) {
     .where(and(eq(appManagerLinks.managerId, managerId), eq(appManagerLinks.status, "active")))
     .returning({ id: appManagerLinks.id });
   if (!row) throw new ApiV1Error("MANAGER_NOT_INSTALLED");
-  return { locked: false, maintenance: false, version: APP_VERSION, time: new Date().toISOString() };
+  const site = await configuredSiteUrl();
+  const apps = (await db.select().from(installedApps)).filter(a => a.runtimeTier === "light" && !runtimeAppProblem(a, site))
+    .map(a => ({ appId: a.appId, identity: appIdentity(a), grants: readPolicy(a.ipcGrants).grants }));
+  return { apps, locked: false, maintenance: false, version: APP_VERSION, time: new Date().toISOString() };
+}
+
+export async function disconnectManager({ userId }: { userId: string }) {
+  return db.transaction(async tx => {
+    const [link] = await tx.update(appManagerLinks).set({ status: "disconnected" })
+      .where(eq(appManagerLinks.status, "active")).returning({ id: appManagerLinks.managerId });
+    if (!link) return fail("CONFLICT", "管理器已断开。");
+    await tx.update(installedApps).set({ status: "pending_authorization", grantedScopes: [], ipcGrants: [] })
+      .where(eq(installedApps.status, "active"));
+    if (!await recordEvent({ type: "app.manager_disconnected", userId, metadata: { managerId: link.id } }, tx)) throw Error("审计失败");
+    return ok();
+  });
 }

@@ -39,7 +39,10 @@ export async function visibleNav(): Promise<readonly NavNode[]> {
     );
   }
 
-  const apps = await runtimeAppNav();
+  const apps: NavLink[] = [
+    { kind: "link", href: "/dashboard/apps", label: "第三方 App", icon: "boxes", match: "exact" },
+    ...await runtimeAppNav(),
+  ];
   const nodes = NAV.map((node) => node.kind === "group" && node.id === "apps"
     ? { ...node, children: [...node.children, ...apps] }
     : node);

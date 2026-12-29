@@ -732,6 +732,14 @@ export const EVENT_TYPES = [
     ttlDays: NEUTRAL_TTL_DAYS,
   },
   {
+    id: "app.manager_disconnected",
+    label: "断开 App 管理器",
+    description: "管理员已断开配对。",
+    kind: "neutral",
+    weight: 0,
+    ttlDays: NEUTRAL_TTL_DAYS,
+  },
+  {
     id: "app.authorized",
     label: "授权第三方 App",
     description: "第三方 App 获准使用已批准的权限。",
