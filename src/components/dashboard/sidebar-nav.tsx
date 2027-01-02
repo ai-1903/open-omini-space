@@ -350,13 +350,12 @@ export function SidebarNav({
             "/dashboard/commerce": "互动",
             files: "资源",
             "/dashboard/gallery": "资源",
-            "/dashboard/ai": "智能与扩展",
-            "/dashboard/dear-ai": "智能与扩展",
             "/dashboard/linker": "智能与扩展",
             apps: "智能与扩展",
           };
           const key = node.kind === "link" ? node.href : node.id;
-          const section = SECTION_BY_KEY[key] ?? null;
+          const section =
+            SECTION_BY_KEY[key] ?? (key === "/dashboard" ? null : "智能与扩展");
           const prevNode = index > 0 ? nav[index - 1] : null;
           const prevKey = prevNode
             ? prevNode.kind === "link"
