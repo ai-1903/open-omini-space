@@ -774,7 +774,7 @@ export function useArticleSettingsPanels({
     </div>
   );
 
-  const commerce: React.ReactNode = null;
+  const commerce = <React.Fragment />;
 
   const metadata = (
     <div className="space-y-4">
