@@ -3,11 +3,10 @@
 import { ListRow, ListRowMenu, ListSurface } from "@/components/dashboard/content-list";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
-  CheckIcon,
+  Loader2Icon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
-  XIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -18,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createEssayTopicAction,
@@ -98,65 +98,45 @@ export function EssayTopicManager({
 
   const [pending, setPending] = React.useState(false);
 
-  const [creating, setCreating] = React.useState(false);
-  const [draft, setDraft] = React.useState<TopicForm>(EMPTY_FORM);
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [editingTopic, setEditingTopic] = React.useState<EssayTopic | null>(null);
+  const [form, setForm] = React.useState<TopicForm>(EMPTY_FORM);
 
-  const [editingId, setEditingId] = React.useState<string | null>(null);
-  const [edit, setEdit] = React.useState<TopicForm>(EMPTY_FORM);
-
-  /*
-    服务端动作里已经 revalidatePath 过，但这一页是客户端组件持有的状态 ——
-    不 refresh 的话，改完名字列表还是旧的，而提示已经说「已保存」。
-  */
   function refresh() {
     router.refresh();
   }
 
-  function resetCreate() {
-    setCreating(false);
-    setDraft(EMPTY_FORM);
+  function openCreate() {
+    setEditingTopic(null);
+    setForm(EMPTY_FORM);
+    setDrawerOpen(true);
   }
 
-  async function create() {
-    if (draft.name.trim() === "") {
-      toast.error("无法创建专题", "请填写名称。");
+  function startEdit(topic: EssayTopic) {
+    setEditingTopic(topic);
+    setForm(formFrom(topic));
+    setDrawerOpen(true);
+  }
+
+  async function submitDrawer() {
+    if (form.name.trim() === "") {
+      toast.error(editingTopic ? "无法保存专题" : "无法创建专题", "请填写名称。");
       return;
     }
 
     setPending(true);
     try {
-      const result = await createEssayTopicAction(draft);
+      const result = editingTopic
+        ? await updateEssayTopicAction(editingTopic.id, form)
+        : await createEssayTopicAction(form);
 
       if (!result.ok) {
-        toast.error("无法创建专题", result.message);
+        toast.error(editingTopic ? "无法保存专题" : "无法创建专题", result.message);
         return;
       }
 
-      toast.success("专题已创建");
-      resetCreate();
-      refresh();
-    } finally {
-      setPending(false);
-    }
-  }
-
-  function startEdit(topic: EssayTopic) {
-    setEditingId(topic.id);
-    setEdit(formFrom(topic));
-  }
-
-  async function saveEdit(id: string) {
-    setPending(true);
-    try {
-      const result = await updateEssayTopicAction(id, edit);
-
-      if (!result.ok) {
-        toast.error("无法保存专题", result.message);
-        return;
-      }
-
-      toast.success("专题已保存");
-      setEditingId(null);
+      toast.success(editingTopic ? "专题已保存" : "专题已创建");
+      setDrawerOpen(false);
       refresh();
     } finally {
       setPending(false);
@@ -300,39 +280,11 @@ export function EssayTopicManager({
               : `共计 ${topics.length} 个专题。`}
           </p>
         </div>
-        {creating ? null : (
-          <Button onClick={() => setCreating(true)}>
-            <PlusIcon data-icon="inline-start" />
-            新建专题
-          </Button>
-        )}
+        <Button onClick={openCreate}>
+          <PlusIcon data-icon="inline-start" />
+          新建专题
+        </Button>
       </div>
-
-      {creating ? (
-        /*
-          入场用预设类，不写时长与曲线 —— 见 `docs/design-spec.md` §1.1。
-          `rise-in` 是「上浮并淡入」，用于一块**面积从无到有**的内容：表单是从按钮
-          下方展开的，从下往上出现比从中心放大更贴合它出现的方向。
-
-          ⚠️ 只有入场，没有退场。这段是条件渲染，`{creating ? … : null}` 的语义是
-          「关掉就立刻卸载」，节点已经从 DOM 上摘掉，没有任何东西可播退场动画。
-          要退场就得把条件交给 `AnimatePresence` 那一层（见 `modal-presence.tsx`）
-          —— 那是给浮层用的，一个行内表单为此引入它不划算。
-        */
-        <Card className="animate-rise-in">
-          <CardContent className="space-y-4 py-5">
-            {fields(draft, setDraft, "new-topic", pending)}
-            <div className="flex items-center gap-2">
-              <Button disabled={pending} onClick={() => void create()}>
-                创建
-              </Button>
-              <Button variant="ghost" disabled={pending} onClick={resetCreate}>
-                取消
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {topics.length === 0 ? (
         <Card className="border-dashed bg-card">
@@ -342,76 +294,100 @@ export function EssayTopicManager({
         </Card>
       ) : (
         <ListSurface>
-        <ul className="divide-y divide-border/70">
-          {topics.map((topic) => {
-            const editing = editingId === topic.id;
-            const used = counts[topic.id] ?? 0;
+          <ul className="divide-y divide-border/70">
+            {topics.map((topic) => {
+              const used = counts[topic.id] ?? 0;
 
-            return (
-              <ListRow as="li" key={topic.id} className="py-3">
-                    {editing ? (
-                      /*
-                        与新建表单同一个预设、同一条理由 —— 它也是一块从无到有的
-                        内容。这里没有退场，同上面那段说明。
-                      */
-                      <div className="animate-rise-in space-y-4">
-                        {fields(edit, setEdit, `topic-${topic.id}`, pending)}
-                        <div className="flex items-center gap-2">
-                          <Button
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => void saveEdit(topic.id)}
-                          >
-                            <CheckIcon data-icon="inline-start" />
-                            保存
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={pending}
-                            onClick={() => setEditingId(null)}
-                          >
-                            <XIcon data-icon="inline-start" />
-                            取消
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">
-                            {topic.icon ? (
-                              <span className="mr-1.5">{topic.icon}</span>
-                            ) : null}
-                            {topic.name}
-                          </p>
-                          <p className="truncate font-mono text-[11px] text-muted-foreground">
-                            /{topic.slug}
-                          </p>
-                          {topic.description ? (
-                            <p className="mt-1 truncate text-xs text-muted-foreground">
-                              {topic.description}
-                            </p>
-                          ) : null}
-                        </div>
+              return (
+                <ListRow as="li" key={topic.id} className="py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(topic)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate font-medium hover:underline">
+                        {topic.icon ? (
+                          <span className="mr-1.5">{topic.icon}</span>
+                        ) : null}
+                        {topic.name}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-muted-foreground">
+                        /{topic.slug}
+                      </p>
+                      {topic.description ? (
+                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                          {topic.description}
+                        </p>
+                      ) : null}
+                    </button>
 
-                        <div className="flex shrink-0 items-center gap-1">
-                          <span className="mr-1 text-xs text-muted-foreground">
-                            {used === 0 ? "无随笔" : `${used} 篇`}
-                          </span>
-                          <ListRowMenu label={`「${topic.name}」的操作`} disabled={pending}>
-                            <DropdownMenuItem onClick={() => startEdit(topic)}><PencilIcon />编辑</DropdownMenuItem>
-                            <DropdownMenuItem variant="destructive" onClick={() => void remove(topic)}><Trash2Icon />删除</DropdownMenuItem>
-                          </ListRowMenu>
-                        </div>
-                      </div>
-                    )}
-              </ListRow>
-            );
-          })}
-        </ul>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="mr-1 text-xs text-muted-foreground">
+                        {used === 0 ? "无随笔" : `${used} 篇`}
+                      </span>
+                      <ListRowMenu label={`「${topic.name}」的操作`} disabled={pending}>
+                        <DropdownMenuItem onClick={() => startEdit(topic)}>
+                          <PencilIcon />
+                          编辑
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() => void remove(topic)}
+                        >
+                          <Trash2Icon />
+                          删除
+                        </DropdownMenuItem>
+                      </ListRowMenu>
+                    </div>
+                  </div>
+                </ListRow>
+              );
+            })}
+          </ul>
         </ListSurface>
       )}
+
+      <SideDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        title={editingTopic ? `编辑专题 · ${editingTopic.name}` : "新建专题"}
+        description={
+          editingTopic
+            ? "修改专题信息后立即生效。"
+            : "创建新的随笔专题，用于按主题归类随笔内容。"
+        }
+        className="max-w-lg!"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setDrawerOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => void submitDrawer()}
+            >
+              {pending ? (
+                <Loader2Icon className="animate-spin" data-icon="inline-start" />
+              ) : null}
+              {editingTopic ? "保存" : "创建"}
+            </Button>
+          </>
+        }
+      >
+        {fields(
+          form,
+          setForm,
+          editingTopic ? `topic-${editingTopic.id}` : "new-topic",
+          pending,
+        )}
+      </SideDrawer>
     </div>
   );
 }
