@@ -193,6 +193,7 @@ export function MultiSelect({
       }}
     >
       <PopoverTrigger
+        nativeButton={false}
         render={
           <div
             role="button"

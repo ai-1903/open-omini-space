@@ -1,10 +1,14 @@
 import "server-only";
 
-import { lstat, readdir, statfs } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { statfs } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+
+const execFileAsync = promisify(execFile);
 
 export type ServerStorageBreakdown = {
   totalBytes: number;
@@ -17,37 +21,27 @@ export type ServerStorageBreakdown = {
   uploadsPath: string;
 };
 
-/** 递归统计目录字节数（忽略软链接，有深度上限与容错）。 */
-async function measureDirBytes(
-  dir: string,
-  excludeNames: ReadonlySet<string> = new Set(),
-  maxDepth = 10,
-): Promise<number> {
-  if (maxDepth < 0) return 0;
-  let entries;
+const CACHE_TTL_MS = 30_000;
+const DU_TIMEOUT_MS = 4_000;
+
+let cached: { at: number; data: ServerStorageBreakdown } | null = null;
+
+/**
+ * 调用系统 `du -sk` 快速统计目录占用（字节），带超时保护。
+ * 相比 JS 逐文件 `lstat` 遍历（在含大量依赖包的开发目录下可能耗时数十秒），
+ * `du -sk` 由内核/文件系统批量统计，通常在百毫秒内完成。
+ */
+async function measureDirBytesFast(dir: string): Promise<number> {
   try {
-    entries = await readdir(dir, { withFileTypes: true });
+    const { stdout } = await execFileAsync("du", ["-sk", dir], {
+      timeout: DU_TIMEOUT_MS,
+      maxBuffer: 1024 * 64,
+    });
+    const kb = Number.parseInt(stdout.trim().split(/\s+/)[0] ?? "", 10);
+    return Number.isFinite(kb) && kb > 0 ? kb * 1024 : 0;
   } catch {
     return 0;
   }
-
-  let total = 0;
-  for (const entry of entries) {
-    if (excludeNames.has(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) {
-      total += await measureDirBytes(full, excludeNames, maxDepth - 1);
-    } else if (entry.isFile()) {
-      try {
-        const info = await lstat(full);
-        total += info.size;
-      } catch {
-        // 忽略并发删除或无权限读取的瞬时文件。
-      }
-    }
-  }
-  return total;
 }
 
 async function queryDatabaseSizeBytes(): Promise<number> {
@@ -63,18 +57,33 @@ async function queryDatabaseSizeBytes(): Promise<number> {
   }
 }
 
+function isInsideDir(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
 export async function getServerStorageBreakdown(): Promise<ServerStorageBreakdown> {
+  const now = Date.now();
+  if (cached && now - cached.at < CACHE_TTL_MS) {
+    return cached.data;
+  }
+
   const cwd = process.cwd();
   const uploadsPath =
     process.env.UPLOADS_DIR?.trim() || path.join(cwd, "public", "uploads");
 
-  const [fsStats, ominiSystemBytes, localUploadsBytes, databaseBytes] =
+  const [fsStats, cwdBytes, gitBytes, localUploadsBytes, databaseBytes] =
     await Promise.all([
       statfs(cwd).catch(() => null),
-      measureDirBytes(cwd, new Set(["uploads", ".git"])),
-      measureDirBytes(uploadsPath),
+      measureDirBytesFast(cwd),
+      measureDirBytesFast(path.join(cwd, ".git")),
+      measureDirBytesFast(uploadsPath),
       queryDatabaseSizeBytes(),
     ]);
+
+  // 若 uploads 目录位于项目目录内，从系统目录总占用中扣除避免重复计算。
+  const uploadsInsideCwd = isInsideDir(cwd, uploadsPath) ? localUploadsBytes : 0;
+  const ominiSystemBytes = Math.max(0, cwdBytes - gitBytes - uploadsInsideCwd);
 
   const totalBytes = fsStats ? Number(fsStats.blocks) * Number(fsStats.bsize) : 0;
   const freeBytes = fsStats ? Number(fsStats.bavail) * Number(fsStats.bsize) : 0;
@@ -82,7 +91,7 @@ export async function getServerStorageBreakdown(): Promise<ServerStorageBreakdow
   const accounted = ominiSystemBytes + localUploadsBytes + databaseBytes;
   const systemDataBytes = Math.max(0, usedBytes - accounted);
 
-  return {
+  const data: ServerStorageBreakdown = {
     totalBytes,
     usedBytes,
     freeBytes,
@@ -92,4 +101,7 @@ export async function getServerStorageBreakdown(): Promise<ServerStorageBreakdow
     systemDataBytes,
     uploadsPath,
   };
+
+  cached = { at: now, data };
+  return data;
 }
