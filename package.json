@@ -1,6 +1,6 @@
 {
   "name": "icerya-space",
-  "version": "0.60.0-rc.3",
+  "version": "0.100.0-rc.1",
   "private": true,
   "scripts": {
     "dev": "next dev --port 6600",

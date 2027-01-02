@@ -10,7 +10,6 @@ import {
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { and, count, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import { HourlyTrafficChart, MonthlyWritingChart } from "@/components/dashboard/charts";
 import { NAV_ICONS } from "@/components/dashboard/nav-icons";
@@ -20,10 +19,6 @@ import { Button } from "@/components/ui/button";
 import { WeatherSlot } from "@/components/weather/weather-slot";
 import { WeatherWidgetSkeleton } from "@/components/weather/weather-widget";
 import { Skeleton } from "@/components/perf/skeleton";
-import { listCommerceOrders, type CommerceOrderRow } from "@/lib/commerce/console";
-import { activeReadingGrant } from "@/lib/commerce/membership";
-import { db } from "@/lib/db";
-import { readingGrants, readingOrders } from "@/lib/db/schema";
 import { checkNotices, type NoticesFeed } from "@/lib/notices/feed";
 import { listRecentArticles } from "@/lib/services/articles";
 import {
@@ -42,7 +37,6 @@ import {
 } from "@/lib/services/dashboard";
 import { visibleNav } from "@/lib/services/nav";
 import { getTimeContext } from "@/lib/site-settings";
-import { formatMoneyMinor } from "@/lib/settings/commerce";
 import { COMMENT_STATUSES } from "@/lib/settings/comments";
 import { commentTargetHref, commentTargetLabel } from "@/lib/comment-target";
 import {
@@ -185,98 +179,6 @@ function EchoRow({ comment, now }: { comment: ModeratedComment; now: Date }) {
 }
 
 type Settled<T> = T | null;
-
-/** 概览用的商城速览：三个计数与最近订单。 */
-type CommerceSnapshot = {
-  /** 站点时区本月内创建的订单数，不含已过期。 */
-  monthOrders: number;
-  /** 进行中的限时订阅权益（会员、专栏、书籍订阅）。 */
-  activeSubscriptions: number;
-  /** 待确认订单数。 */
-  pendingOrders: number;
-  recent: CommerceOrderRow[];
-};
-
-/**
- * 商城速览取数。计数与最近订单并发查询；月份按站点时区切分，与写作节律一致，
- * 避免服务器时区把月末订单算进下月。
- */
-async function getCommerceSnapshot(): Promise<CommerceSnapshot> {
-  const now = new Date();
-  const { zone } = await getTimeContext();
-  const parts = instantToZonedParts(now, zone);
-  const monthStart = zonedWallTimeToInstant(
-    { year: parts.year, month: parts.month, day: 1 },
-    zone,
-  );
-
-  const [monthRow, subscriptionRow, pendingRow, recent] = await Promise.all([
-    db
-      .select({ value: count() })
-      .from(readingOrders)
-      .where(
-        and(
-          gte(readingOrders.createdAt, monthStart),
-          inArray(readingOrders.status, ["pending", "fulfilled", "refunded"]),
-        ),
-      ),
-    db
-      .select({ value: count() })
-      .from(readingGrants)
-      .where(and(isNotNull(readingGrants.endsAt), activeReadingGrant(now))),
-    db
-      .select({ value: count() })
-      .from(readingOrders)
-      .where(eq(readingOrders.status, "pending")),
-    listCommerceOrders({ limit: 3 }),
-  ]);
-
-  return {
-    monthOrders: monthRow[0]?.value ?? 0,
-    activeSubscriptions: subscriptionRow[0]?.value ?? 0,
-    pendingOrders: pendingRow[0]?.value ?? 0,
-    recent,
-  };
-}
-
-const ORDER_STATUS_LABEL: Record<CommerceOrderRow["status"], string> = {
-  fulfilled: "已付款",
-  pending: "待确认",
-  refunded: "已退款",
-  expired: "已过期",
-};
-
-function OrderRow({ order, now }: { order: CommerceOrderRow; now: Date }) {
-  return (
-    <li className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35 sm:px-5">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium text-foreground">
-          {order.productTitle}
-        </p>
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {order.userDisplayName} · {formatRelativeTime(new Date(order.createdAt), now)}
-        </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className="text-[13px] font-medium tabular-nums text-foreground">
-          {formatMoneyMinor(order.amountMinor, order.currency)}
-        </p>
-        <p
-          className={cn(
-            "mt-0.5 text-[11px]",
-            order.status === "fulfilled"
-              ? "text-success"
-              : order.status === "refunded"
-                ? "text-destructive"
-                : "text-warning",
-          )}
-        >
-          {ORDER_STATUS_LABEL[order.status]}
-        </p>
-      </div>
-    </li>
-  );
-}
 
 function OverviewHeader({
   time,
@@ -430,17 +332,15 @@ function KpiStrip({
   );
 }
 
-/** 左栏：继续写作、写作节律、商城与订阅。 */
+/** 左栏：继续写作、写作节律。 */
 function LeftColumn({
   recent,
   monthly,
-  commerce,
   time,
   now,
 }: {
   recent: Settled<Awaited<ReturnType<typeof listRecentArticles>>>;
   monthly: Settled<MonthlyWritingPoint[]>;
-  commerce: Settled<CommerceSnapshot>;
   time: TimeContext;
   now: Date;
 }) {
@@ -529,67 +429,6 @@ function LeftColumn({
           )}
         </Panel>
       </div>
-
-      <Panel
-        title="商城与订阅"
-        action={
-          <Link
-            href="/dashboard/commerce"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            订阅和支付
-            <ArrowUpRightIcon className="size-3" aria-hidden />
-          </Link>
-        }
-      >
-        {commerce === null ? (
-          <div className="px-5 py-8 text-center text-xs leading-relaxed text-muted-foreground">
-            <p>商城数据读取失败，稍后刷新页面重试。</p>
-            <Link
-              href="/dashboard/commerce"
-              prefetch={false}
-              className="mt-2 inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
-            >
-              前往订阅和支付
-            </Link>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 divide-x divide-border/40 border-b border-border/40">
-              {[
-                { label: "本月订单", value: commerce.monthOrders },
-                { label: "活跃订阅", value: commerce.activeSubscriptions },
-                { label: "待确认", value: commerce.pendingOrders },
-              ].map((cell) => (
-                <div key={cell.label} className="min-w-0 px-4 py-3 sm:px-5">
-                  <p className="text-xs text-muted-foreground">{cell.label}</p>
-                  <p className="mt-1 truncate text-lg font-semibold tracking-tight tabular-nums">
-                    {formatCount(cell.value)}
-                  </p>
-                </div>
-              ))}
-            </div>
-            {commerce.recent.length === 0 ? (
-              <Empty>
-                暂无订单记录。
-                <Link
-                  href="/dashboard/commerce"
-                  prefetch={false}
-                  className="ml-1 underline underline-offset-4 hover:text-foreground"
-                >
-                  前往订阅和支付
-                </Link>
-              </Empty>
-            ) : (
-              <ul className="divide-y divide-border/40">
-                {commerce.recent.map((order) => (
-                  <OrderRow key={order.id} order={order} now={now} />
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </Panel>
     </div>
   );
 }
@@ -742,7 +581,6 @@ export default async function OverviewV2({
     traffic,
     recent,
     echoes,
-    commerce,
     notices,
     time,
     nav,
@@ -753,7 +591,6 @@ export default async function OverviewV2({
     getTodayTraffic().catch(() => null),
     listRecentArticles(5).catch(() => null),
     listCommentsForModeration({ status: "all", limit: 6 }).catch(() => null),
-    getCommerceSnapshot().catch(() => null),
     checkNotices().catch(
       (): NoticesFeed => ({
         ok: false,
@@ -824,7 +661,6 @@ export default async function OverviewV2({
         <LeftColumn
           recent={recent}
           monthly={monthly}
-          commerce={commerce}
           time={time}
           now={now}
         />
