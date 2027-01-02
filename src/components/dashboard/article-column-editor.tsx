@@ -34,9 +34,13 @@ type ColumnOffer = {
 
 export function ArticleColumnEditor({
   initial,
+  embedded = false,
+  onSaved,
 }: {
   initial: ArticleColumnEditorDetail | null;
   initialOffers: ColumnOffer[];
+  embedded?: boolean;
+  onSaved?: () => void;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -153,8 +157,11 @@ export function ArticleColumnEditor({
       setRevision(res.data.revision);
       if (!columnId) {
         setColumnId(res.data.id);
-        router.replace(`/dashboard/articles/columns/${res.data.id}`);
+        if (!embedded) {
+          router.replace(`/dashboard/articles/columns/${res.data.id}`);
+        }
       }
+      onSaved?.();
       toast({
         title: nextStatus === "published" ? "专栏已保存并发布" : "专栏草稿已保存",
         variant: "success",
@@ -168,46 +175,74 @@ export function ArticleColumnEditor({
     <div className="mx-auto w-full max-w-5xl space-y-6">
       {picker.element}
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/articles/columns" />}
-            variant="secondary"
-            size="sm"
-          >
-            <ArrowLeftIcon className="size-4" aria-hidden />
-            返回列表
-          </Button>
-          <div>
-            <h1 className="text-xl font-medium">
-              {columnId ? "编辑专栏" : "新建专栏"}
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              当前状态：{status === "published" ? "已发布" : "草稿"}
-              {columnId ? ` · 版本 #${revision}` : ""}
-            </p>
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+          <p className="text-xs text-muted-foreground">
+            当前状态：{status === "published" ? "已发布" : "草稿"}
+            {columnId ? ` · 版本 #${revision}` : ""}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={() => handleSave("draft")}
+            >
+              保存为草稿
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving}
+              onClick={() => handleSave("published")}
+            >
+              {saving ? "保存中……" : "保存并发布"}
+            </Button>
           </div>
         </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/articles/columns" />}
+              variant="secondary"
+              size="sm"
+            >
+              <ArrowLeftIcon className="size-4" aria-hidden />
+              返回列表
+            </Button>
+            <div>
+              <h1 className="text-xl font-medium">
+                {columnId ? "编辑专栏" : "新建专栏"}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                当前状态：{status === "published" ? "已发布" : "草稿"}
+                {columnId ? ` · 版本 #${revision}` : ""}
+              </p>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={() => handleSave("draft")}
-          >
-            保存为草稿
-          </Button>
-          <Button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSave("published")}
-          >
-            {saving ? "保存中……" : "保存并发布"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => handleSave("draft")}
+            >
+              保存为草稿
+            </Button>
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSave("published")}
+            >
+              {saving ? "保存中……" : "保存并发布"}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {staleConflict && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">

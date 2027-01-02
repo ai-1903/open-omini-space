@@ -26,7 +26,6 @@ import { DashboardSearch } from "@/components/dashboard/dashboard-search";
 import { IdentityNav } from "@/components/dashboard/identity-nav";
 import { MobilePageChrome } from "@/components/dashboard/mobile-page-chrome";
 import { MobilePageTransition } from "@/components/dashboard/mobile-page";
-import { StoreNav, StoreCount } from "./store-nav";
 import { SettingsNav } from "@/components/dashboard/settings-nav";
 import {
   SidebarNav,
@@ -257,10 +256,7 @@ export function DashboardShell({
         relative 供 popLayout 使用：退场层被绝对定位，需要定位祖先固定原位。
         overflow-hidden 让横向位移不出侧边栏边界。Tooltip 走 Portal，不受裁剪。
       */
-      className={cn(
-        "relative overflow-hidden",
-        level === "store" && "flex flex-1",
-      )}
+      className="relative overflow-hidden"
     >
       <AnimatePresence initial={false} mode="popLayout" custom={levelDirection}>
         <motion.div
@@ -276,13 +272,7 @@ export function DashboardShell({
             侧边栏派发。设置系统与身份中心各自替换为独立一套，其余一律为主侧边栏
             导航树，包括位于 App 地址空间时。
           */}
-          {level === "store" ? (
-            <StoreNav
-              collapsed={collapsed}
-              count={updateCount}
-              paired={hasAppManager}
-            />
-          ) : level === "identity" ? (
+          {level === "identity" ? (
             <IdentityNav variant={variant} onBack={backToMain} />
           ) : level === "settings" ? (
             <SettingsNav
@@ -365,25 +355,22 @@ export function DashboardShell({
             {(
               [
                 ["main", "控制台", "/dashboard"],
-                ["store", "应用商店", "/dashboard/store"],
                 ["identity", IDENTITY_NAME, "/dashboard/identity"],
                 ["settings", "设置", "/dashboard/settings"],
               ] as const
-            ).map(([id, label, href]) =>
-              id === "store" && !hasAppManager ? null : (
-                <Link
-                  key={id}
-                  href={href}
-                  onClick={() => setLevelOverride(null)}
-                  aria-current={
-                    sidebarLevelFor(pathname) === id ? "page" : undefined
-                  }
-                  className="grid place-items-center whitespace-nowrap border-b-2 border-transparent text-muted-foreground hover:text-foreground aria-[current=page]:border-current aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                >
-                  {label}
-                </Link>
-              ),
-            )}
+            ).map(([id, label, href]) => (
+              <Link
+                key={id}
+                href={href}
+                onClick={() => setLevelOverride(null)}
+                aria-current={
+                  sidebarLevelFor(pathname) === id ? "page" : undefined
+                }
+                className="grid place-items-center whitespace-nowrap border-b-2 border-transparent text-muted-foreground hover:text-foreground aria-[current=page]:border-current aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+              >
+                {label}
+              </Link>
+            ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
             {/*
@@ -452,26 +439,14 @@ export function DashboardShell({
         </aside>
 
         <div className="min-w-0 flex-1 bg-card dark:bg-background">
-          {level === "store" && (
-            <div className="lg:hidden">
-              <StoreNav mobile count={updateCount} paired={hasAppManager} />
-            </div>
-          )}
-
-          <StoreCount.Provider value={setUpdateCount}>
             <main className="min-w-0 overflow-x-clip px-4 py-6 sm:px-6 sm:py-8">
-              {/*
-              主内容的页宽限位严格放在 `<main>` 内部：
-              常规页 `max-w-7xl mx-auto`，概览页自身收窄到 `max-w-6xl`，
-              编辑器页例外，正文与右侧工具栏需要完整视口宽度。
-            */}
               <div
                 className={cn(
                   "mx-auto w-full",
-                  unboundedWidth || level === "store" ? undefined : "max-w-7xl",
+                  unboundedWidth ? undefined : "max-w-7xl",
                 )}
               >
-                {level !== "store" && <MobilePageChrome nav={nav} />}
+                <MobilePageChrome nav={nav} />
 
                 {(() => {
                   /*
@@ -519,7 +494,6 @@ export function DashboardShell({
                 })()}
               </div>
             </main>
-          </StoreCount.Provider>
         </div>
       </div>
     </div>

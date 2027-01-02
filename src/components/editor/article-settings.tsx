@@ -233,11 +233,26 @@ function metaPatchFrom(
   同一套后台的两块面板之间，读起来像排版出错，不像两个决定。见那个文件的文件头。
 */
 
-export function ArticleSettings({
+export type ArticleSettingsProps = {
+  article: Article;
+  editor: LexicalEditor | null;
+  siteTitle: string;
+  categoryTree: readonly CategoryNode[];
+  initialCategoryIds: readonly string[];
+  initialTags: readonly string[];
+  initialRelated: readonly Article[];
+  albumItems: readonly Media[];
+  initialCover?: Media | null;
+  albumTotal: number;
+  commitRef: React.RefObject<(() => Promise<boolean>) | null>;
+  onDirtyChange: (dirty: boolean) => void;
+  time: TimeContext;
+  externalFreePreview?: { count: number; token: number } | null;
+};
+
+export function useArticleSettingsPanels({
   article,
-  /** 正在编辑的正文。推流面板的「获取」按钮读取正文首段。 */
   editor,
-  /** 站点名，供推流标题拼装用。 */
   siteTitle,
   categoryTree,
   initialCategoryIds,
@@ -249,47 +264,8 @@ export function ArticleSettings({
   time,
   commitRef,
   onDirtyChange,
-}: {
-  article: Article;
-  editor: LexicalEditor | null;
-  siteTitle: string;
-  categoryTree: readonly CategoryNode[];
-  initialCategoryIds: readonly string[];
-  initialTags: readonly string[];
-  initialRelated: readonly Article[];
-  /** 「从相册选择」里能挑的文件（第一页）。由服务端取好再传进来。 */
-  albumItems: readonly Media[];
-  initialCover?: Media | null;
-  /** 相册里的文件总数，给选择器显示与分页用。 */
-  albumTotal: number;
-  /**
-   * 父组件用它拿到这里的 `commit()`。
-   *
-   * ⚠️ 收的是**一个 ref 对象**而不是一个回调，因为父组件要的是「等会儿我来调你」，
-   * 而不是「你调我」。用回调的话父组件得自己存一份，那与这里存一份没有区别 ——
-   * 只是把同一件事写在两处。
-   *
-   * 类型写成可空：在父组件第一次渲染、子组件还没注册之前，它确实是空的。
-   */
-  commitRef: React.RefObject<(() => Promise<boolean>) | null>;
-  /**
-   * 这一块面板里有没有还没提交的改动。
-   *
-   * ⚠️ 父组件拿它拼「存在未保存的更改」那个指示与离开前的拦截 —— 少了它，改完封面
-   * 直接关标签页会静悄悄地丢掉那一次选择。
-   */
-  onDirtyChange: (dirty: boolean) => void;
-  /**
-   * 时间格式化上下文，由服务端页面递下来。
-   *
-   * 日期输入框的取值**必须**按站点时区算。这里原来一个用 `toISOString()`（UTC）、
-   * 一个用浏览器本地 getter —— 在 +08:00 下前者会让「有效期」显示成前一天，而每
-   * 存一次就往前挪一天。
-   */
-  time: TimeContext;
-  /** 文章编辑器右键「从此段开始收费」触发的免费预览段数联动信号。 */
-  externalFreePreview?: { count: number; token: number } | null;
-}) {
+  externalFreePreview,
+}: ArticleSettingsProps) {
   const toast = useToast();
 
   /*
@@ -463,6 +439,7 @@ export function ArticleSettings({
       }
     }
 
+    // 社区版不含商业付费模块。
 
     /*
       ⚠️ 四步全都成功了才把基准往前推、才清掉「未保存」。上面每一步失败都是
@@ -482,6 +459,7 @@ export function ArticleSettings({
     每次渲染都重新赋值，不做依赖数组 —— `commit` 每次渲染都是新的闭包，而它读的是
     `draftRef`（见上），所以外面拿到哪一份都对。
   */
+  // 社区版不持有付费保存句柄。
 
   React.useEffect(() => {
     commitRef.current = commit;
@@ -577,9 +555,9 @@ export function ArticleSettings({
     });
   }
 
-  /* ------------------------------ 渲染 ------------------------------ */
+  /* 分组渲染 */
 
-  return (
+  const general = (
     <div className="space-y-4">
       {/* ── 封面 ───────────────────────────────────────────────────── */}
       <Section
@@ -760,6 +738,59 @@ export function ArticleSettings({
         />
       </Section>
 
+      {/* ── 置顶 ───────────────────────────────────────────────────── */}
+      <Section title="置顶">
+        <div className="space-y-3">
+          <ToggleRow
+            id="meta-pinned"
+            label="置顶"
+            hint="在列表页中排在前列。"
+            checked={draft.isPinned}
+            onCheckedChange={(next) => update({ isPinned: next })}
+          />
+
+          {draft.isPinned ? (
+            <div className="space-y-1">
+              <Label htmlFor="meta-pin-level" className="text-xs font-normal">
+                置顶等级
+              </Label>
+              <div className="flex items-center gap-2">
+                <PinIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <Input
+                  id="meta-pin-level"
+                  type="number"
+                  value={draft.pinLevel}
+                  onChange={(event) => update({ pinLevel: event.target.value })}
+                  className="text-xs"
+                />
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                数值越小越靠前；可为负数。
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </Section>
+    </div>
+  );
+
+  const commerce = null;
+
+  const metadata = (
+    <div className="space-y-4">
+      {/* ── 文章有效期 ─────────────────────────────────────────────── */}
+      <Section
+        title="文章有效期"
+        hint="到期后前台将呈现提示，文章可见性不受影响；留空表示不设。"
+      >
+        <DatePicker
+          ariaLabel="文章有效期"
+          value={draft.expiresAt}
+          onChange={(value) => update({ expiresAt: value })}
+          className="text-xs"
+        />
+      </Section>
+
       {/* ── 机器学习技术参与说明 ───────────────────────────────────── */}
       <Section
         title="技术参与说明"
@@ -794,26 +825,6 @@ export function ArticleSettings({
           defaultValue={draft.mlDisclosureCustom}
           placeholder="此段文字将呈现于正文上方。前台请避免使用厂商名称。"
           onSave={(value) => update({ mlDisclosureCustom: value })}
-        />
-      </Section>
-
-      {/* ── 文章有效期 ─────────────────────────────────────────────── */}
-      <Section
-        title="文章有效期"
-        hint="到期后前台将呈现提示，文章可见性不受影响；留空表示不设。"
-      >
-        <DatePicker
-          ariaLabel="文章有效期"
-          value={draft.expiresAt}
-          /*
-            ⚠️ 这里的空串**照收**，与上面「发布日期」那一处相反。
-
-            「不设有效期」是一个真实的、写得进库的取值（那一列可空），所以清空这个框
-            就该落到草稿上。两处的差别不是随手写的：一处是「库不允许空」，一处是
-            「空就是它的一种取值」。
-          */
-          onChange={(value) => update({ expiresAt: value })}
-          className="text-xs"
         />
       </Section>
 
@@ -878,13 +889,6 @@ export function ArticleSettings({
           key={draft.customBanner?.type ?? "info"}
           defaultValue={draft.customBanner?.content ?? ""}
           fallbackType={draft.customBanner?.type ?? "info"}
-          /*
-            ⚠️ 空内容存成 `null` 而不是 `{type, content: ""}`。
-
-            两者在前台的表现一样（都不渲染），但它们是**两件事**：「这条横幅不存在」
-            与「有一条空的横幅」。存空对象的话，作者把内容清掉之后再选一次样式，那个
-            样式就留在了库里 —— 而它什么都显示不出来。
-          */
           onSave={(content) =>
             update({
               customBanner:
@@ -895,19 +899,11 @@ export function ArticleSettings({
           }
         />
       </Section>
+    </div>
+  );
 
-      {/*
-        ── 版权声明 ─────────────────────────────────────────────────────
-        它是一个**选择**，不是一个开关。
-
-        「附不附声明」与「附哪一份」是同一个问题的两面 —— 分两个控件的话会出现
-        「开着声明、但不知道是哪一份」这种状态，而那时只能靠一个没人记得的隐含约定
-        （「开着就一律 CC BY-NC-SA」）来兜。所以「不附声明」是列表里的**一个取值**，
-        与那几份协议并列。
-
-        ⚠️ 它的取值直接落进 `articles.license` 那个枚举列，所以这里的选项必须与
-        `ARTICLE_LICENSES` 一一对应 —— 文案可以改，`value` 不行。
-      */}
+  const copyright = (
+    <div className="space-y-4">
       <Section
         title="版权声明"
         hint="选中的协议名与说明会附在正文底部。"
@@ -937,88 +933,46 @@ export function ArticleSettings({
         </Select>
       </Section>
 
-      {/* ── 声明与开关 ─────────────────────────────────────────────── */}
-      <Section title="声明与显示">
-        <div className="space-y-3">
-          <ToggleRow
-            id="meta-watermark"
-            label="添加水印"
-            hint="将叠加一层访客标识水印。"
-            checked={draft.watermark}
-            onCheckedChange={(next) => update({ watermark: next })}
-          />
-
-          <ToggleRow
-            id="meta-pinned"
-            label="置顶"
-            hint="在列表页中排在前列。"
-            checked={draft.isPinned}
-            onCheckedChange={(next) => update({ isPinned: next })}
-          />
-
-          {draft.isPinned ? (
-            <div className="space-y-1">
-              <Label htmlFor="meta-pin-level" className="text-xs font-normal">
-                置顶等级
-              </Label>
-              <div className="flex items-center gap-2">
-                <PinIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <Input
-                  id="meta-pin-level"
-                  type="number"
-                  value={draft.pinLevel}
-                  /*
-                    只改草稿，**不在失焦时回退**。
-
-                    上一版会在失焦那一刻把认不出的值弹回原样 —— 因为那时失焦就是
-                    写库的时刻，而一个非数字写不进去。现在写库在保存按钮上，作者在
-                    输入过程里完全可以处于「刚清空、还没想好填几」的状态。真正的
-                    校验在 `metaPatchFrom`：认不出的值不进补丁，于是保存时它被跳过，
-                    而草稿里那个空框原样留着，作者看得见自己还没填。
-                  */
-                  onChange={(event) => update({ pinLevel: event.target.value })}
-                  className="text-xs"
-                />
-              </div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                数值越小越靠前；可为负数。
-              </p>
-            </div>
-          ) : null}
-        </div>
+      <Section title="水印">
+        <ToggleRow
+          id="meta-watermark"
+          label="添加水印"
+          hint="将叠加一层访客标识水印。"
+          checked={draft.watermark}
+          onCheckedChange={(next) => update({ watermark: next })}
+        />
       </Section>
+    </div>
+  );
 
-      {/*
-        推流优化放在最后。
-
-        前面几组（封面、日期、分类、标签…）只影响站内，本组影响站外：搜索结果与
-        分享卡片。放在最后便于作者收尾时复查站外呈现。
-      */}
+  const seo = (
+    <div className="space-y-4">
       <SeoSection
         editor={editor}
         title={article.title}
         siteTitle={siteTitle}
-        /*
-          ⚠️ 三项都读草稿。
-
-          以前这里另有一份 `seo` 本地状态，而**父组件也有一份** `excerpt`（面板顶部
-          那个摘要框）—— 同一个字段两个输入框、两条保存路径，最后一次写入赢。现在
-          摘要有唯一的出处（`SeoSection` 里那个带「获取」按钮的），父组件那份已经删掉。
-        */
         values={{
           seoTitle: draft.seoTitle,
           seoDescription: draft.seoDescription,
         }}
         onChange={(patch) => update(patch)}
-        /*
-          ⚠️ `onCommit` 传一个什么都不做的函数。
-
-          `SeoSection` 用它当「这个框失去焦点了，可以提交了」的信号 —— 而那个信号在
-          这里**没有接收方**：本面板的提交时机只有一个，就是保存按钮（父组件那边）。
-          传 `update` 会让失焦变成一次没有意义的重复 setState；不传又是必填的。
-        */
         onCommit={() => undefined}
       />
+    </div>
+  );
+
+  return { general, commerce, metadata, copyright, seo };
+}
+
+export function ArticleSettings(props: ArticleSettingsProps) {
+  const panels = useArticleSettingsPanels(props);
+  return (
+    <div className="space-y-4">
+      {panels.general}
+      {panels.commerce}
+      {panels.metadata}
+      {panels.copyright}
+      {panels.seo}
     </div>
   );
 }

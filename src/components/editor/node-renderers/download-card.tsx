@@ -360,7 +360,7 @@ function CardIcon({
 /* -------------------------------------------------------------------------- */
 
 export function DownloadCardView(
-  props: DownloadCardData & { nodeKey?: string },
+  props: DownloadCardData & { nodeKey?: string; fileKey?: string },
 ) {
   const [editor] = useLexicalComposerContext();
   const modal = useModal();
