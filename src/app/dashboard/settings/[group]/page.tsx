@@ -63,7 +63,7 @@ export default async function SettingsGroupPage(
             {/* 与设置首页的网格项同一档表面：Card Stack，去掉线条描边。 */}
             <Link
               href={`/dashboard/settings/${meta.id}/${section.id}`}
-              className="group flex h-full items-start gap-3 rounded-xl bg-card p-4 transition-colors hover:bg-muted/50"
+              className="group flex h-full items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-muted/35"
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">

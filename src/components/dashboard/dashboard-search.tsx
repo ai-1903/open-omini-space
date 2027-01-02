@@ -11,12 +11,15 @@
   `scripts/probe-search-ime-composition.tsx`。
 */
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { createPortal } from "react-dom";
 
 import { ADMIN_EXPIRED_LOGIN_HREF } from "@/lib/auth/dashboard-routes";
 import { isImeKeyEvent } from "@/lib/ime";
+import { EASE } from "@/lib/motion";
 import { labelOfKind, SEARCH_KIND_ORDER } from "@/lib/search/kinds";
 import { cn } from "@/lib/utils";
 
@@ -390,6 +393,7 @@ function SearchResultBody({
 
 export function DashboardSearch() {
   const router = useRouter();
+  const reduceMotion = useReducedMotion() ?? false;
 
   const [value, setValue] = React.useState("");
   const [open, setOpen] = React.useState(false);
@@ -474,11 +478,25 @@ export function DashboardSearch() {
     return () => document.removeEventListener("pointerdown", closeOnOutside);
   }, [open]);
 
-  // 窄屏输入栏打开时聚焦输入框，并响应 esc。
+  // 窄屏输入栏打开时聚焦输入框、锁住底层页面滚动，并响应 esc。
   React.useEffect(() => {
     if (!mobileOpen) return;
 
-    mobileInputRef.current?.focus();
+    const rafId = window.requestAnimationFrame(() => {
+      mobileInputRef.current?.focus();
+    });
+
+    const body = document.body;
+    const root = document.documentElement;
+    const before = {
+      bodyOverflow: body.style.overflow,
+      bodyOverscroll: body.style.overscrollBehavior,
+      rootOverflow: root.style.overflow,
+    };
+
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+    root.style.overflow = "hidden";
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -487,7 +505,13 @@ export function DashboardSearch() {
     };
 
     document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      body.style.overflow = before.bodyOverflow;
+      body.style.overscrollBehavior = before.bodyOverscroll;
+      root.style.overflow = before.rootOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
   }, [mobileOpen]);
 
   // Command+K 与 Ctrl+K 打开搜索。窄屏直接展开输入栏。
@@ -647,8 +671,21 @@ export function DashboardSearch() {
             }}
             onCompositionEnd={handleCompositionEnd}
             onKeyDown={handleKeyDown}
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
           />
+          {value !== "" ? (
+            <button
+              type="button"
+              aria-label="清除搜索"
+              onClick={() => {
+                setValue("");
+                desktopInputRef.current?.focus();
+              }}
+              className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" strokeWidth={1.5} aria-hidden />
+            </button>
+          ) : null}
           <kbd className="shrink-0 rounded border border-border/70 px-1 text-[10.5px] leading-4 text-muted-foreground">
             ⌘K
           </kbd>
@@ -676,64 +713,121 @@ export function DashboardSearch() {
         <Search className="size-4.5" aria-hidden />
       </button>
 
-      {mobileOpen ? (
-        <div className="absolute inset-x-0 top-0 z-50 flex flex-col border-b border-border/60 bg-background shadow-lg md:hidden">
-          <div className="flex h-14 shrink-0 items-center gap-3 px-3">
-            <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border/70 bg-background px-2.5 focus-within:border-primary/60">
-              <Search
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-              <input
-                ref={mobileInputRef}
-                type="search"
-                value={value}
-                role="combobox"
-                aria-label="搜索设置与功能"
-                aria-expanded={panelOpen}
-                aria-controls={mobileListId}
-                aria-autocomplete="list"
-                aria-activedescendant={panelOpen ? mobileSelectedId : undefined}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="搜索设置与功能"
-                onChange={handleChange}
-                onCompositionStart={() => {
-                  setComposing(true);
-                }}
-                onCompositionEnd={handleCompositionEnd}
-                onKeyDown={handleKeyDown}
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                triggerRef.current?.focus();
-              }}
-              className="shrink-0 px-1 text-[13px] text-muted-foreground"
-            >
-              取消
-            </button>
-          </div>
+      {typeof document === "undefined"
+        ? null
+        : createPortal(
+            <AnimatePresence>
+              {mobileOpen ? (
+                <div className="fixed inset-0 z-[105] md:hidden">
+                  <motion.div
+                    key="dashboard-search-backdrop"
+                    aria-hidden
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{
+                      duration: reduceMotion ? 0.12 : 0.2,
+                      ease: EASE.standard,
+                    }}
+                    onClick={() => {
+                      setMobileOpen(false);
+                      triggerRef.current?.focus();
+                    }}
+                    className="fixed inset-0 bg-black/25 backdrop-blur-md"
+                  />
 
-          <div className="max-h-[calc(100dvh-5rem)] overflow-y-auto border-t border-border/60">
-            {query !== "" ? (
-              <SearchResultBody
-                listId={mobileListId}
-                query={query}
-                pending={result === null || result.query !== query}
-                result={result}
-                groups={groups}
-                activeIndex={selectedIndex}
-                onSelectIndex={setActiveIndex}
-                onOpenHit={openHit}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+                  <motion.div
+                    key="dashboard-search-panel"
+                    initial={
+                      reduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: -10, scale: 0.98 }
+                    }
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={
+                      reduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: -8, scale: 0.98 }
+                    }
+                    transition={{
+                      duration: reduceMotion ? 0.12 : 0.2,
+                      ease: EASE.standard,
+                    }}
+                    className="fixed inset-x-4 top-[14vh] z-10 mx-auto flex max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card/95 shadow-2xl backdrop-blur-xl"
+                  >
+                    <div className="flex h-13 shrink-0 items-center gap-2.5 px-3.5">
+                      <Search
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                      <input
+                        ref={mobileInputRef}
+                        type="search"
+                        value={value}
+                        role="combobox"
+                        aria-label="搜索设置与功能"
+                        aria-expanded={panelOpen}
+                        aria-controls={mobileListId}
+                        aria-autocomplete="list"
+                        aria-activedescendant={
+                          panelOpen ? mobileSelectedId : undefined
+                        }
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="搜索设置与功能"
+                        onChange={handleChange}
+                        onCompositionStart={() => {
+                          setComposing(true);
+                        }}
+                        onCompositionEnd={handleCompositionEnd}
+                        onKeyDown={handleKeyDown}
+                        className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
+                      />
+                      {value !== "" ? (
+                        <button
+                          type="button"
+                          aria-label="清除搜索"
+                          onClick={() => {
+                            setValue("");
+                            mobileInputRef.current?.focus();
+                          }}
+                          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        >
+                          <X className="size-3.5" strokeWidth={1.5} aria-hidden />
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileOpen(false);
+                          triggerRef.current?.focus();
+                        }}
+                        className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        取消
+                      </button>
+                    </div>
+
+                    {query !== "" ? (
+                      <div className="max-h-[56dvh] overflow-y-auto overscroll-contain border-t border-border/60 bg-card/95">
+                        <SearchResultBody
+                          listId={mobileListId}
+                          query={query}
+                          pending={result === null || result.query !== query}
+                          result={result}
+                          groups={groups}
+                          activeIndex={selectedIndex}
+                          onSelectIndex={setActiveIndex}
+                          onOpenHit={openHit}
+                        />
+                      </div>
+                    ) : null}
+                  </motion.div>
+                </div>
+              ) : null}
+            </AnimatePresence>,
+            document.body,
+          )}
     </>
   );
 }

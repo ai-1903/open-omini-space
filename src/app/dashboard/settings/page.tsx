@@ -76,7 +76,7 @@ export default async function SettingsIndex() {
               */}
               <Link
                 href={`/dashboard/settings/${group.id}`}
-                className="group flex h-full items-start gap-3 rounded-xl bg-card p-4 transition-colors hover:bg-muted/50"
+                className="group flex h-full items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-muted/35"
               >
                 <span
                   aria-hidden

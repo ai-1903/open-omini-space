@@ -1,3 +1,5 @@
+import { ChevronRightIcon, HardDriveIcon } from "lucide-react";
+import Link from "next/link";
 import { connection } from "next/server";
 
 import {
@@ -34,17 +36,41 @@ export async function ServerInfoPanel() {
 
   return (
     <div className="space-y-6">
+      <Link
+        href="/dashboard/settings/general/about/storage"
+        className="group flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-[0_1px_2px_oklch(0_0_0/3%)] transition-colors hover:border-foreground/20 hover:bg-muted/30 dark:shadow-none"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden
+            className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-foreground"
+          >
+            <HardDriveIcon className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground">存储空间</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              查看服务器总空间、Omini Space 系统、本地静态文件、数据库与系统数据占用分布。
+            </p>
+          </div>
+        </div>
+        <ChevronRightIcon
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+        />
+      </Link>
+
       <InfoGroup title="运行时">
-        <InfoRow label="应用版本" mono>
+        <InfoRow label="应用版本">
           {info.runtime.app}
         </InfoRow>
-        <InfoRow label="Node.js" mono>
+        <InfoRow label="Node.js">
           {info.runtime.node}
         </InfoRow>
-        <InfoRow label="Next.js" mono>
+        <InfoRow label="Next.js">
           {info.runtime.next}
         </InfoRow>
-        <InfoRow label="React" mono>
+        <InfoRow label="React">
           {info.runtime.react}
         </InfoRow>
         <InfoRow label="进程启动于">
@@ -60,10 +86,10 @@ export async function ServerInfoPanel() {
 
       <InfoGroup title="操作系统与硬件">
         <InfoRow label="发行版">{info.system.distro}</InfoRow>
-        <InfoRow label="平台" mono>
+        <InfoRow label="平台">
           {info.system.platform}
         </InfoRow>
-        <InfoRow label="内核" mono>
+        <InfoRow label="内核">
           {info.system.kernel}
         </InfoRow>
         <InfoRow label="CPU">{info.system.cpuModel}</InfoRow>
@@ -78,7 +104,7 @@ export async function ServerInfoPanel() {
 
         {info.database.kind === "connected" ? (
           <>
-            <InfoRow label="版本" mono>
+            <InfoRow label="版本">
               {info.database.version}
             </InfoRow>
             <InfoRow label="数据库大小">
@@ -98,10 +124,10 @@ export async function ServerInfoPanel() {
       </InfoGroup>
 
       <InfoGroup title="构建与时区">
-        <InfoRow label="站点地址" mono>
+        <InfoRow label="站点地址">
           {config.url}
         </InfoRow>
-        <InfoRow label="时区" mono>
+        <InfoRow label="时区">
           {info.time.timezone}
         </InfoRow>
         <InfoRow label="服务器时间">

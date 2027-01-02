@@ -1,5 +1,7 @@
 "use server";
 
+import { customAssetKind, parseCustomAssetValue } from "@/lib/custom-assets";
+import { writeCustomAsset } from "@/lib/services/custom-assets";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -489,6 +491,7 @@ export async function saveCustomSettingAction(
   if (editingKey && (isCustomCodeSetting(originalKey) || isManagedPathSetting(originalKey))) {
     return fail("FORBIDDEN", "请在对应的设置表单中修改此项。");
   }
+  if (editingKey && originalKey.trim() === "system.customAssetsVersion") return fail("FORBIDDEN", "资源版本由系统维护。");
   const existing = editingKey ? await getSetting(originalKey) : null;
 
   const rawType = formData.get("valueType");
@@ -764,6 +767,21 @@ export async function saveCustomSettingAction(
     同一个漏掉的参数引出两个方向上的症状（编辑时读、列表里分组），这是它不容易被归到
     一处的原因。所以下面这个对象里，`domain` 与 `key` 是并列的、都显式写出来。
   */
+  if (customAssetKind(key) || (editing && customAssetKind(editing))) {
+    if (auth.data.role !== "admin" || owner !== "custom") {
+      return fail("FORBIDDEN", "只有管理员可以修改前台自定义资源。");
+    }
+    const valid = z.union([z.string(), z.object({ code: z.string(), deps: z.array(z.string()) })])
+      .safeParse(rest.value);
+    if (!valid.success) return fail("VALIDATION", "请填写代码文本或包含 code、deps 的对象。");
+    const saved = await writeCustomAsset(key, editing, parseCustomAssetValue(valid.data), {
+      exposure: rest.exposure, description: rest.description,
+    });
+    if (!saved.ok) return saved;
+    invalidateSettings();
+    return { ok: true, data: { key } };
+  }
+
   const payload = { key, domain, ...rest };
 
   const result = editing
@@ -793,6 +811,14 @@ export async function deleteSettingAction(
 
   if (isCustomCodeSetting(key) || isManagedPathSetting(key)) {
     return fail("FORBIDDEN", "请在对应的设置表单中修改此项。");
+  }
+  if (key === "system.customAssetsVersion") return fail("FORBIDDEN", "资源版本由系统维护。");
+  if (customAssetKind(key)) {
+    if (auth.data.role !== "admin") return fail("FORBIDDEN", "只有管理员可以移除前台自定义资源。");
+    const removed = await writeCustomAsset(key, key, null);
+    if (!removed.ok) return removed;
+    invalidateSettings();
+    return { ok: true, data: { key } };
   }
   const result = await deleteSetting(key);
   if (!result.ok) return result;

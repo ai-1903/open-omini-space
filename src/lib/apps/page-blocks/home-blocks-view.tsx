@@ -208,7 +208,7 @@ export async function GalleryBlockView({ block }: { block: PageGalleryBlock }) {
 
   return (
     <Loading>
-      <div className="grid auto-rows-[200px] grid-cols-1 gap-3 sm:auto-rows-[190px] sm:grid-cols-2 lg:auto-rows-[200px] lg:grid-cols-3">
+      <div className="grid auto-rows-[200px] grid-cols-1 gap-0.5 sm:auto-rows-[190px] sm:grid-cols-2 lg:auto-rows-[200px] lg:grid-cols-3">
         {signedPhotos.map((photo, index) => (
           <Lazy
             key={photo.id}
@@ -217,12 +217,12 @@ export async function GalleryBlockView({ block }: { block: PageGalleryBlock }) {
             fallback={
               <ThumbhashBackdrop
                 hash={photo.thumbhash}
-                className="size-full rounded-xl"
+                className="size-full rounded-none"
               />
             }
           >
             <Link href="/gallery" className="block h-full">
-              <figure className="group relative h-full overflow-hidden rounded-xl ring-1 ring-foreground/10">
+              <figure className="group relative h-full overflow-hidden rounded-none bg-muted">
                 <AgeMaskThumb rating={photo.ageRating} className="size-full">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img

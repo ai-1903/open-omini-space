@@ -184,7 +184,7 @@ export function SegmentedPicker<T extends string = string>({
       aria-disabled={disabled || undefined}
       onKeyDown={handleKeyDown}
       className={cn(
-        "segmented-picker h-12 items-center",
+        "segmented-picker h-(--form-control-height) items-center",
         scrollable
           ? "flex flex-row w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-auto md:w-fit"
           : "inline-grid grid-flow-col auto-cols-fr max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
@@ -217,7 +217,7 @@ export function SegmentedPicker<T extends string = string>({
               onChange(option.value)
             }}
             className={cn(
-              "segmented-picker__atom relative flex h-11 items-center justify-center px-2.5 py-[5px] text-sm outline-none select-none md:h-9 md:px-3 md:py-0.5 md:text-[13px]",
+              "segmented-picker__atom relative flex h-[calc(var(--form-control-height)-4px)] items-center justify-center px-3 text-[13px] outline-none select-none",
               scrollable ? "flex-none" : "min-w-max",
               "focus-visible:ring-3 focus-visible:ring-ring/50",
               active && "font-medium",
@@ -326,7 +326,7 @@ export function SegmentedLinkTabs({
       aria-orientation="horizontal"
       onKeyDown={handleKeyDown}
       className={cn(
-        "segmented-picker h-12 items-center",
+        "segmented-picker h-(--form-control-height) items-center",
         scrollable
           ? "flex flex-row w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-auto md:w-fit"
           : "inline-grid grid-flow-col auto-cols-fr max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",

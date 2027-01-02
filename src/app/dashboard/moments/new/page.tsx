@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { MomentEditor } from "@/components/dashboard/moment-editor";
 import { redirectToLogin, requireEditor } from "@/lib/auth/guard";
+import { getProfile } from "@/lib/site-settings";
 
 export const metadata: Metadata = { title: "新瞬息" };
 
@@ -29,5 +30,12 @@ export default async function NewMomentPage() {
   const auth = await requireEditor();
   if (!auth.ok) redirectToLogin();
 
-  return <MomentEditor moment={null} />;
+  const profile = await getProfile();
+
+  return (
+    <MomentEditor
+      moment={null}
+      author={{ name: profile.name, avatar: profile.avatar }}
+    />
+  );
 }

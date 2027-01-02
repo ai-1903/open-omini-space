@@ -79,9 +79,9 @@ export function ButterflyUnlock({ state }: { state: ButterflyUnlockState }) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-zinc-900 px-6 text-white">
         <div className="w-full max-w-sm space-y-3">
-          <h1 className="text-base font-medium">本机无法打开站点数据</h1>
+          <h1 className="text-base font-medium">Omini Security</h1>
           <p className="text-sm leading-relaxed text-white/70">
-            密钥库中不存在可恢复此项的凭据。此页的输入均无效，需从备份恢复。
+            密钥库中不存在可恢复此项的凭据，需要进行恢复。
           </p>
         </div>
       </main>

@@ -385,7 +385,7 @@ function TargetRow({
   onTest: () => void;
 }) {
   return (
-    <li className="rounded-xl bg-card p-4">
+    <li className="rounded-xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-sm font-medium">

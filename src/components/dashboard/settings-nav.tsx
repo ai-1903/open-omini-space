@@ -66,17 +66,10 @@ function parseSettingsPath(pathname: string): SettingsLocation {
 
 export function SettingsNav({
   variant = "sidebar",
-  onBack,
   notices = {},
 }: {
   variant?: "sidebar" | "bar";
-  /**
-   * 退回后台主菜单。
-   *
-   * **由外壳驱动，不是一次导航** —— 站主定的是「返回只换侧边栏，右侧主空间不重载」，
-   * 所以这里拿到的是一个回调，而不是一个地址。
-   */
-  onBack: () => void;
+  onBack?: () => void;
   /**
    * 待办提醒标记。由服务端读好递下来。
    *
@@ -91,20 +84,12 @@ export function SettingsNav({
   const { group: openGroupId } = parseSettingsPath(pathname);
   const sections = openGroupId ? sectionsForGroup(openGroupId) : [];
 
-  const back = (
-    <BackToDashboard
-      collapsed={collapsed && variant === "sidebar"}
-      onBack={onBack}
-    />
-  );
-
   /* ------------------------------- narrow bar ------------------------------ */
   if (variant === "bar") {
     return (
       <TooltipProvider>
         <nav className="space-y-2" aria-label="设置导航">
           <div className="flex gap-1 overflow-x-auto">
-            {back}
             {GROUPS.map((group) => (
               <GroupLink
                 key={group.id}
@@ -163,10 +148,6 @@ export function SettingsNav({
         )}
         aria-label="设置导航"
       >
-        {back}
-
-        <div className="my-1 border-t border-border/60" />
-
         {GROUPS.map((group) => (
           <div key={group.id}>
             <GroupLink
@@ -290,11 +271,11 @@ function GroupLink({
       // also light up `/dashboard/settings` itself, before the index redirects.
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-2.5 rounded-lg text-sm transition-colors",
-        collapsed ? "justify-center p-2.5" : "px-3 py-2",
+        "relative flex items-center gap-2.5 rounded-lg text-[13px] transition-colors",
+        collapsed ? "h-8 justify-center px-0" : "h-8 px-2.5",
         active
           ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+          : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground",
       )}
     >
       <Icon className="size-4 shrink-0" />

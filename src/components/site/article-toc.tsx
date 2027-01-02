@@ -124,7 +124,16 @@ function ancestorLevels(items: readonly TocItem[]): number[][] {
   });
 }
 
-function useTocHiddenByBlocks(contentSelector: string): boolean {
+/** 隐藏目录块进入目录底沿前提前开始淡出的缓冲距离（像素）。 */
+const BLOCK_APPROACH_LEAD = 64;
+
+/** 评论区顶沿进入目录底沿前开始隐藏目录的缓冲距离（像素）。 */
+const COMMENTS_APPROACH_LEAD = 48;
+
+function useTocAutoHide(
+  contentSelector: string,
+  navRef: React.RefObject<HTMLElement | null>,
+): boolean {
   const [hidden, setHidden] = React.useState(false);
 
   React.useEffect(() => {
@@ -132,27 +141,53 @@ function useTocHiddenByBlocks(contentSelector: string): boolean {
 
     const evaluate = () => {
       rafId = 0;
+
+      const navRect = navRef.current?.getBoundingClientRect();
+      const hasNavRect = Boolean(navRect && navRect.height > 0);
+      const tocTop = hasNavRect ? navRect!.top : 80;
+      const tocBottom = hasNavRect ? navRect!.bottom : window.innerHeight * 0.55;
+
+      // 1. 滑动到评论区后自动隐藏（文章、随笔、页面共用 #comments 锚点）。
+      const commentsEl = document.getElementById("comments");
+      if (commentsEl) {
+        const commentsRect = commentsEl.getBoundingClientRect();
+        const commentsThreshold = Math.max(
+          tocBottom + COMMENTS_APPROACH_LEAD,
+          window.innerHeight * 0.45,
+        );
+        if (commentsRect.top <= commentsThreshold) {
+          setHidden(true);
+          return;
+        }
+      }
+
+      // 2. 页面中的「隐藏目录块」：实时读取块与目录高度，块顶沿接近目录底沿时提前淡出，
+      // 直到块底沿彻底划过目录最顶部（rangeBottom < tocTop）后才重新显示。
       const root = document.querySelector(contentSelector);
       if (!root) {
         setHidden(false);
         return;
       }
 
-      const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-page-block]"));
+      const blocks = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-page-block]"),
+      );
       if (blocks.length === 0) {
         setHidden(false);
         return;
       }
 
-      const probeY = window.innerHeight * 0.4;
-      let isInsideHiddenRange = false;
+      let isHiddenByBlock = false;
       let rangeTop: number | null = null;
       let rangeBottom: number | null = null;
 
       const checkRange = () => {
         if (rangeTop !== null && rangeBottom !== null) {
-          if (rangeTop <= probeY && probeY <= rangeBottom) {
-            isInsideHiddenRange = true;
+          if (
+            rangeTop <= tocBottom + BLOCK_APPROACH_LEAD &&
+            rangeBottom >= tocTop
+          ) {
+            isHiddenByBlock = true;
           }
         }
         rangeTop = null;
@@ -171,12 +206,12 @@ function useTocHiddenByBlocks(contentSelector: string): boolean {
           }
         } else {
           checkRange();
-          if (isInsideHiddenRange) break;
+          if (isHiddenByBlock) break;
         }
       }
-      if (!isInsideHiddenRange) checkRange();
+      if (!isHiddenByBlock) checkRange();
 
-      setHidden(isInsideHiddenRange);
+      setHidden(isHiddenByBlock);
     };
 
     const schedule = () => {
@@ -188,12 +223,23 @@ function useTocHiddenByBlocks(contentSelector: string): boolean {
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(schedule);
+      if (navRef.current) resizeObserver.observe(navRef.current);
+      const root = document.querySelector(contentSelector);
+      if (root) resizeObserver.observe(root);
+      const commentsEl = document.getElementById("comments");
+      if (commentsEl) resizeObserver.observe(commentsEl);
+    }
+
     return () => {
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      resizeObserver?.disconnect();
     };
-  }, [contentSelector]);
+  }, [contentSelector, navRef]);
 
   return hidden;
 }
@@ -214,7 +260,8 @@ function ContentToc({
   const { items, activeId, progress } = useArticleTocState({
     contentSelector,
   });
-  const hiddenByBlock = useTocHiddenByBlocks(contentSelector);
+  const navRef = React.useRef<HTMLElement | null>(null);
+  const autoHidden = useTocAutoHide(contentSelector, navRef);
   const reduceMotion = useReducedMotion() ?? false;
 
   // 无标题的短文不需要目录。返回 null 要在 hook 之后：状态 hook 仍需运行，
@@ -223,17 +270,18 @@ function ContentToc({
 
   return (
     <motion.nav
+      ref={navRef}
       aria-label="目录"
-      aria-hidden={hiddenByBlock}
+      aria-hidden={autoHidden}
       initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 14 }}
       animate={{
-        opacity: hiddenByBlock ? 0 : 1,
-        x: hiddenByBlock && !reduceMotion ? 8 : 0,
+        opacity: autoHidden ? 0 : 1,
+        x: autoHidden && !reduceMotion ? 8 : 0,
       }}
       transition={
         reduceMotion
           ? { duration: 0.15, ease: EASE.standard }
-          : { duration: 0.24, ease: EASE.standard }
+          : { duration: 0.28, ease: EASE.standard }
       }
       /*
         定位贴着正文的右边缘，而不是贴视口右边缘。
@@ -265,7 +313,7 @@ function ContentToc({
         外层 `pointer-events-none` + 内层 `auto`：`nav` 那一层只是为了定位，它铺开的
         区域比看得见的内容大；不关掉命中测试的话，正文右侧一片空白处会吃掉点击。
       */}
-      <div className={hiddenByBlock ? "pointer-events-none" : "pointer-events-auto"}>
+      <div className={autoHidden ? "pointer-events-none" : "pointer-events-auto"}>
         <div className="flex items-center justify-between gap-2">
           <p className="text-[15px] font-medium tracking-[0.08em] text-muted-foreground">
             目录

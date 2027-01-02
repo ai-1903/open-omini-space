@@ -30,6 +30,7 @@ export function ColorField({
   value,
   onChange,
   error,
+  labelClassName,
   className,
 }: {
   id: string;
@@ -40,6 +41,7 @@ export function ColorField({
   onChange: (value: string) => void;
   /** 只影响 `aria-invalid`；错误文案由调用方渲染。 */
   error?: boolean;
+  labelClassName?: string;
   className?: string;
 }) {
   const toast = useOptionalToast();
@@ -63,14 +65,17 @@ export function ColorField({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={labelClassName}>
+        {label}
+      </Label>
 
-      <div className="flex items-center gap-2">
+      <div className="relative flex items-center">
         <ColorPickerButton
           value={value}
           onChange={onChange}
           label={`${label}调色板`}
           alpha={false}
+          className="absolute top-1.5 bottom-1.5 left-1.5 z-10 h-auto! w-auto! aspect-square rounded-[5px]!"
         />
         <Input
           id={id}
@@ -80,7 +85,7 @@ export function ColorField({
           onPaste={handlePaste}
           aria-invalid={error}
           placeholder="#0a0a0f"
-          className="font-mono text-sm"
+          className="pl-9.5! font-mono text-sm"
         />
       </div>
     </div>

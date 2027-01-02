@@ -3,10 +3,12 @@
 import {
   CalendarDaysIcon,
   CheckIcon,
-  DownloadIcon,
+  FileTextIcon,
+  HeartIcon,
   Loader2Icon,
+  LockIcon,
+  SparklesIcon,
   Trash2Icon,
-  UploadIcon,
 } from "lucide-react";
 import type { LexicalEditor } from "lexical";
 import * as React from "react";
@@ -44,7 +46,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useEditorToolbar } from "@/hooks/use-editor-toolbar";
 import {
   clearEssayPasswordAction,
   deleteEssayAction,
@@ -54,7 +55,6 @@ import {
   setEssayStatusAction,
 } from "@/lib/actions/essays";
 import type { Essay, EssayStatus, EssayTopic } from "@/lib/db/schema";
-import { exportMarkdownFile, importMarkdownFile } from "@/lib/lexical/transfer";
 import { $buildAiTextContext, $readAiContextText } from "@/lib/lexical/ai-context";
 import { $readReviewBlocks } from "@/lib/lexical/review-nodes";
 import { collectPlainText } from "@/lib/lexical/plain-text";
@@ -233,8 +233,6 @@ export function EssayEditor({
     }
   }, [essay.id, toast]);
 
-  // 与顶栏那个开关共享同一份状态（见 hooks/use-editor-toolbar.ts）。
-  const toolbarOpen = useEditorToolbar();
   const [saveState, setSaveState] = React.useState<SaveState>("idle");
 
   // 与上一次服务端确认的内容是否有差异，用于「离开前提醒」与未保存指示。
@@ -704,80 +702,336 @@ export function EssayEditor({
         ⚠️ 箭头方向按**用户视角**取（导入朝下、导出朝上），理由见
         `article-editor.tsx` 同一处的注释。
       */}
-      <div
-        className={cn(
-          "mb-3 flex flex-wrap items-center gap-2 transition-[padding] duration-(--duration-slow) ease-standard",
-          /*
-            这一行也要为右侧工具栏让位，否则最右边那个保存状态会被展开的面板盖住
-            （面板是浮在上面的，不让位不是并排而是覆盖）。与文章编辑器同一条。
-          */
-          toolbarOpen ? "lg:pr-[21rem]" : "lg:pr-0",
-        )}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!editor}
-          onClick={() => editor && importMarkdownFile(editor)}
-          title="读入一个 Markdown 文件，替换当前正文"
-        >
-          <DownloadIcon className="size-3.5" />
-          导入
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!editor}
-          onClick={() =>
-            editor && exportMarkdownFile(editor, `${shownSlug || "essay"}.md`)
-          }
-          title="导出为 Markdown 文件。公式、剧透等扩展节点无法被 Markdown 表达，导出后会变成文本"
-        >
-          <UploadIcon className="size-3.5" />
-          导出
-        </Button>
-
-        <div className="ml-auto pl-2">
-          <SaveIndicator state={saveState} dirty={hasUnsaved} />
-        </div>
+      <div className="mb-2 flex items-center justify-end">
+        <SaveIndicator state={saveState} dirty={hasUnsaved} />
       </div>
 
-      {/*
-        标题、slug 与正文共用这一个容器，因此三者会一起为右侧工具栏让出空间。
-        分成两个容器的话，标题会横穿到工具栏底下，被悬浮面板压住。
+      <div>
+        <RichTextEditor
+          value={content}
+          onChange={handleContentChange}
+          onBlur={handleContentBlur}
+          ariaLabel="正文"
+          aiTitle={title}
+          onEditorReady={setEditor}
+          bodyClassName="mx-auto w-full sm:max-w-[calc(var(--essay-body-width)+8rem)]"
+          primaryAction={
+            <Button
+              type="button"
+              size="sm"
+              disabled={saveState === "saving"}
+              onClick={() => void saveEverything()}
+            >
+              {saveState === "saving" ? (
+                <Loader2Icon className="animate-spin" data-icon="inline-start" />
+              ) : (
+                <CheckIcon data-icon="inline-start" />
+              )}
+              {saveState === "saving" ? "保存中…" : "保存"}
+            </Button>
+          }
+          toolCategories={[
+            {
+              id: "basic",
+              label: "摘要与状态",
+              description: "发布状态、摘要、公开地址与删除操作。",
+              icon: <FileTextIcon />,
+              content: (
+                <div className="space-y-4">
+                  <Section title="状态">
+                    <Select
+                      items={STATUS_OPTIONS}
+                      value={status}
+                      onValueChange={(next) => setStatus(next as EssayStatus)}
+                      disabled={busy}
+                    >
+                      <SelectTrigger className="w-full" aria-label="发布状态">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STATUS_OPTIONS.map((entry) => (
+                          <SelectItem key={entry.value} value={entry.value}>
+                            {entry.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Section>
 
-        用内边距而非改变宽度：正文的排版宽度平滑变化，不会在折叠瞬间跳一帧。
-      */}
-      <div
-        className={cn(
-          /*
-            ⚠️ 与 `article-editor.tsx` 那一处**逐字一致**，这是刻意的。
+                  <Section title="摘要" hint="留空时由正文首段自动兜底。">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="essay-excerpt" className="text-xs font-normal">
+                          摘要
+                        </Label>
 
-            两个编辑器共用同一套外观，而右侧栏的让位方式是其中最容易分家的一处：
-            一边写裸值、另一边走 token，改动之后两边的手感就不再相同 —— 而那种差别
-            要两个编辑器来回切才看得出来。
+                        {digest.visible("excerpt") ? (
+                          <DigestFieldButton
+                            field="excerpt"
+                            view={digest.view("excerpt")}
+                            onRun={() => digest.run("excerpt")}
+                          />
+                        ) : null}
+                      </div>
 
-            时长与曲线走具名档位（`docs/design-spec.md` §1.2 / §1.3）。曲线取
-            `standard` 而不是 `entrance`：展开是一次状态切换，不是「出现」。
+                      <Textarea
+                        id="essay-excerpt"
+                        value={excerpt}
+                        rows={3}
+                        disabled={digest.view("excerpt").status === "loading"}
+                        maxLength={MAX_EXCERPT_LENGTH}
+                        onChange={(e) => setExcerpt(e.target.value)}
+                        placeholder="将呈现于列表页与搜索结果中的一句话。"
+                        className="min-h-20 text-xs"
+                      />
 
-            📌 这里动的是 `padding`，而规范 §1.4 说只动 `transform` 与 `opacity`。
-            这一处是沿用的既有取舍：右侧栏是 `fixed` 的，不给主体让出内边距，标题与
-            正文就会被它盖住；改用宽度则会在折叠瞬间让正文重排跳一帧。要改应当两条线
-            一起改，那是视觉层的收敛轮次。
-          */
-          "transition-[padding] duration-(--duration-slow) ease-standard",
-          toolbarOpen ? "lg:pr-[21rem]" : "lg:pr-0",
-        )}
-      >
-        {/* ── 标题与 slug：始终可见，不在折叠面板内 ──────────────────────── */}
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="essay-title" className="sr-only">
-              标题
-            </Label>
+                      <DigestFieldNotice
+                        view={digest.view("excerpt")}
+                        undoLabel="摘要：撤销生成"
+                        onUndo={() => digest.undo("excerpt")}
+                      />
+                    </div>
+                  </Section>
+
+                  <Section title="公开地址">
+                    {status === "published" ? (
+                      <a
+                        href={`/essays/${essay.slug}`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="block truncate font-mono text-xs text-muted-foreground underline underline-offset-4"
+                      >
+                        /essays/{essay.slug}
+                      </a>
+                    ) : (
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        草稿没有公开地址。发布后这一篇将出现在 /essays/{essay.slug}。
+                      </p>
+                    )}
+                  </Section>
+
+                  <div className="border-t border-border/60 pt-4">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="w-full"
+                      onClick={() => void handleDelete()}
+                      disabled={busy}
+                    >
+                      <Trash2Icon data-icon="inline-start" />
+                      删除这篇随笔
+                    </Button>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: "mood",
+              label: "心境与书信",
+              description: "写作时的心情、天气，以及收发件人落款。",
+              icon: <HeartIcon />,
+              content: (
+                <div className="space-y-4">
+                  <Section
+                    title="写作时的样子"
+                    hint="以下选项仅影响当前随笔的呈现，不影响公开状态。"
+                  >
+                    <div className="space-y-1.5">
+                      <Label htmlFor="essay-mood" className="text-xs font-normal">
+                        心情
+                      </Label>
+                      <Input
+                        id="essay-mood"
+                        value={mood}
+                        maxLength={MAX_MOOD_LENGTH}
+                        onChange={(e) => setMood(e.target.value)}
+                        placeholder="例如：平静"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="essay-weather" className="text-xs font-normal">
+                        天气
+                      </Label>
+                      <Input
+                        id="essay-weather"
+                        value={weather}
+                        maxLength={MAX_WEATHER_LENGTH}
+                        onChange={(e) => setWeather(e.target.value)}
+                        placeholder="例如：晴"
+                      />
+                    </div>
+                  </Section>
+
+                  <Section
+                    title="书信落款"
+                    hint="收件人与发件人。填写后在前台展示，留空则隐藏。"
+                  >
+                    <div className="space-y-1.5">
+                      <Label htmlFor="essay-recipient" className="text-xs font-normal">
+                        收件人
+                      </Label>
+                      <Input
+                        id="essay-recipient"
+                        value={recipient}
+                        maxLength={MAX_RECIPIENT_LENGTH}
+                        onChange={(e) => setRecipient(e.target.value)}
+                        placeholder="例如：三年后的我"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="essay-sender" className="text-xs font-normal">
+                        发件人
+                      </Label>
+                      <Input
+                        id="essay-sender"
+                        value={sender}
+                        maxLength={MAX_SENDER_LENGTH}
+                        onChange={(e) => setSender(e.target.value)}
+                        placeholder="例如：此刻的我"
+                      />
+                    </div>
+                  </Section>
+                </div>
+              ),
+            },
+            {
+              id: "privacy",
+              label: "私密与归类",
+              description: "私密访问密码、所属专题与书签标记。",
+              icon: <LockIcon />,
+              content: (
+                <div className="space-y-4">
+                  <Section
+                    title="私密"
+                    hint="未设密码时仅作者本人可见，访客访问地址返回 404。"
+                  >
+                    <ToggleRow
+                      id="essay-private"
+                      label="设为私密"
+                      hint={
+                        hasPassword
+                          ? "已设密码：访客需输入密码后方可阅读。"
+                          : "未设密码：访客不可见当前随笔。"
+                      }
+                      checked={isPrivate}
+                      onCheckedChange={(next) => setIsPrivate(next)}
+                    />
+
+                    {isPrivate ? (
+                      <div className="space-y-2 border-t border-border/60 pt-3">
+                        <Label
+                          htmlFor="essay-private-password"
+                          className="text-xs font-normal"
+                        >
+                          {hasPassword ? "更换密码" : "设置密码"}
+                        </Label>
+
+                        <div className="flex gap-2">
+                          <Input
+                            id="essay-private-password"
+                            type="password"
+                            value={password}
+                            autoComplete="off"
+                            data-1p-ignore
+                            placeholder={
+                              hasPassword
+                                ? "已设置（留空表示不修改）"
+                                : "为当前随笔设置访问密码"
+                            }
+                            onChange={(e) => setPassword(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              void savePassword();
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={passwordBusy || password.trim() === ""}
+                            onClick={() => void savePassword()}
+                          >
+                            保存
+                          </Button>
+                        </div>
+
+                        {hasPassword ? (
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="text-[11px] leading-relaxed text-muted-foreground">
+                              已经有密码。留空保存不会改动它。撤除之后这一篇仍然是私密的，
+                              只是除了你谁都看不见。
+                            </p>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={passwordBusy}
+                              onClick={() => void clearPassword()}
+                            >
+                              撤除
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </Section>
+
+                  <Section title="归类">
+                    <Select
+                      items={[
+                        { value: NO_TOPIC, label: "不属于任何专题" },
+                        ...topics.map((topic) => ({
+                          value: topic.id,
+                          label: topic.name,
+                        })),
+                      ]}
+                      value={topicId}
+                      onValueChange={(next) => {
+                        if (next === null) return;
+                        setTopicId(next);
+                      }}
+                    >
+                      <SelectTrigger className="w-full" aria-label="专题">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NO_TOPIC}>不属于任何专题</SelectItem>
+                        {topics.map((topic) => (
+                          <SelectItem key={topic.id} value={topic.id}>
+                            {topic.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Section>
+
+                  <Section title="标记">
+                    <ToggleRow
+                      id="essay-bookmark"
+                      label="加书签"
+                      hint="列表以绸带标出当前随笔，便于日后回看。"
+                      checked={bookmark}
+                      onCheckedChange={(next) => setBookmark(next)}
+                    />
+                  </Section>
+                </div>
+              ),
+            },
+            {
+              id: "review",
+              label: "AI 审校",
+              description: "提交随笔进行补充、移除与润色建议。",
+              icon: <SparklesIcon />,
+              content: <ReviewPanel controller={review} />,
+            },
+          ]}
+          headerSlot={
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="essay-title" className="sr-only">
+                  标题
+                </Label>
             {/*
               带边框的输入框，用更大的字号与高度把标题的层级抬起来。字号必须在
               `md:` 断点重新声明：`Input` 内置了 `md:text-sm`，而 `cn()` 只拼接
@@ -882,388 +1136,15 @@ export function EssayEditor({
             ) : null}
           </div>
 
-          <DigestFieldNotice
-            view={digest.view("slug")}
-            undoLabel="Slug：撤销生成"
-            onUndo={() => digest.undo("slug")}
-          />
-        </div>
-
-        <div className="mt-4">
-          {/* 正文限位包含富文本编辑器的两侧留白。 */}
-          <div className="mx-auto w-full sm:max-w-[calc(var(--essay-body-width)+8rem)]">
-            <RichTextEditor
-              value={content}
-              onChange={handleContentChange}
-              onBlur={handleContentBlur}
-              ariaLabel="正文"
-              aiTitle={title}
-              onEditorReady={setEditor}
-              collapseAnimation
-            />
-          </div>
-
-          {/* ── 右侧悬浮工具栏：状态 / 元数据 / 删除 ─────────────────────── */}
-          <aside
-            /* 与文章编辑器一侧同一个标记，理由相同。 */
-            data-editor-rail=""
-            className={cn(
-              "z-20 lg:fixed lg:right-6 lg:top-[5.5rem] lg:w-[19rem]",
-              "max-lg:mt-4 max-lg:w-full",
-              /*
-                侧栏滑出用 `base` 档：它是有面积的变化，但不至于要 `slow` ——
-                与主体那段内边距的过渡同时结束，看起来才是一件动作。
-              */
-              "lg:transition-transform lg:duration-(--duration-base)",
-              !toolbarOpen && "lg:translate-x-[calc(100%+1.5rem)]",
-            )}
-          >
-            {/*
-              高度上限加滚动。
-
-              面板从右侧顶部固定开始，内容比屏幕高时底部的按钮会跑到屏幕外面 —— 而那里
-              正好是「发布」与「删除」。所以这一层不是可选的。
-            */}
-            <div className="space-y-4 rounded-xl border border-border/60 bg-card/80 p-4 backdrop-blur lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
-              <Section title="状态">
-                <Select
-                  items={STATUS_OPTIONS}
-                  value={status}
-                  /*
-                    ⚠️ 只改本地。落库交给下面那个保存按钮 —— 发布状态、侧栏那些设置、
-                    正文是同一次「保存」里的几项，分别提交会让「存了没有」变成几个各自
-                    独立的问题，而作者关心的是**这一篇**存了没有。
-
-                    确认框跟着挪到了保存那一刻（见 `handleStatusChange`）：那才是它
-                    真正生效的时刻，而现在就弹的话，作者点「取消」会留下一个界面上改
-                    了、库里没改的状态。
-                  */
-                  onValueChange={(next) => setStatus(next as EssayStatus)}
-                  disabled={busy}
-                >
-                  <SelectTrigger className="w-full" aria-label="发布状态">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUS_OPTIONS.map((entry) => (
-                      <SelectItem key={entry.value} value={entry.value}>
-                        {entry.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Section>
-
-              <Section title="摘要" hint="留空时由正文首段自动兜底。">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="essay-excerpt" className="text-xs font-normal">
-                      摘要
-                    </Label>
-
-                    {digest.visible("excerpt") ? (
-                      <DigestFieldButton
-                        field="excerpt"
-                        view={digest.view("excerpt")}
-                        onRun={() => digest.run("excerpt")}
-                      />
-                    ) : null}
-                  </div>
-
-                  <Textarea
-                    id="essay-excerpt"
-                    value={excerpt}
-                    rows={3}
-                    /* 生成中禁用，理由同标题。 */
-                    disabled={digest.view("excerpt").status === "loading"}
-                    maxLength={MAX_EXCERPT_LENGTH}
-                    onChange={(e) => setExcerpt(e.target.value)}
-                    placeholder="将呈现于列表页与搜索结果中的一句话。"
-                    className="min-h-20 text-xs"
-                  />
-
-                  <DigestFieldNotice
-                    view={digest.view("excerpt")}
-                    undoLabel="摘要：撤销生成"
-                    onUndo={() => digest.undo("excerpt")}
-                  />
-                </div>
-              </Section>
-
-              {/* --- 内容审核：提交后按补充、移除、润色分组列出建议 --- */}
-              <ReviewPanel controller={review} />
-
-              <Section
-                title="写作时的样子"
-                hint="这几项只影响这一篇的呈现，不影响它是否公开。"
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="essay-mood" className="text-xs font-normal">
-                    心情
-                  </Label>
-                  <Input
-                    id="essay-mood"
-                    value={mood}
-                    maxLength={MAX_MOOD_LENGTH}
-                    onChange={(e) => setMood(e.target.value)}
-                    /*
-                      ⚠️ 只改本地 —— `mood` 这个 state 本身就是那份草稿，写库在保存
-                      按钮上（见 `saveEverything`）。失焦时什么都不做，所以这里没有
-                      onBlur。
-                    */
-                    placeholder="例如：平静"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="essay-weather"
-                    className="text-xs font-normal"
-                  >
-                    天气
-                  </Label>
-                  <Input
-                    id="essay-weather"
-                    value={weather}
-                    maxLength={MAX_WEATHER_LENGTH}
-                    onChange={(e) => setWeather(e.target.value)}
-
-                    placeholder="例如：晴"
-                  />
-                </div>
-              </Section>
-
-              {/*
-                这封信写给谁、谁写的。
-
-                两项都**可以留空**，空着时前台不渲染那一行 —— 不是回退成一个默认
-                称谓。这一点是它们成立的理由：一封由系统写「TO 读者 / FROM 作者」的
-                信是假装的仪式感，而作者自己写下的那行是真的。
-              */}
-              <Section
-                title="这封信"
-                hint="写给谁、谁写的。填了才在前台显示，留空就是没有那一行。"
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="essay-recipient" className="text-xs font-normal">
-                    收件人
-                  </Label>
-                  <Input
-                    id="essay-recipient"
-                    value={recipient}
-                    maxLength={MAX_RECIPIENT_LENGTH}
-                    onChange={(e) => setRecipient(e.target.value)}
-
-                    placeholder="例如：三年后的我自己"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="essay-sender" className="text-xs font-normal">
-                    发件人
-                  </Label>
-                  <Input
-                    id="essay-sender"
-                    value={sender}
-                    maxLength={MAX_SENDER_LENGTH}
-                    onChange={(e) => setSender(e.target.value)}
-
-                    placeholder="例如：此刻的我"
-                  />
-                </div>
-              </Section>
-
-              {/*
-                私密。开关与密码是两件事，但设密码会顺带把这一篇设为私密（服务层那条
-                判据：给公开的随笔设密码挡不住任何人）。
-
-                密码框**只在开启后展开**，而且它自己**永远从空开始**：库里那一列装的
-                是「哈希再封存」的串，回显它没有意义 —— 而且把一个已填的输入框摆在那里
-                会让人以为看到了自己的密码。
-              */}
-              <Section
-                title="私密"
-                hint="没有密码时只有你自己看得见，连地址都是 404。"
-              >
-                <ToggleRow
-                  id="essay-private"
-                  label="设为私密"
-                  hint={
-                    hasPassword
-                      ? "已设密码：其他人会拿到一道密码门。"
-                      : "还没有密码：其他人看不到这一篇。"
-                  }
-                  checked={isPrivate}
-                  onCheckedChange={(next) => setIsPrivate(next)}
-                />
-
-                {isPrivate ? (
-                  <div className="space-y-2 border-t border-border/60 pt-3">
-                    <Label
-                      htmlFor="essay-private-password"
-                      className="text-xs font-normal"
-                    >
-                      {hasPassword ? "更换密码" : "设置密码"}
-                    </Label>
-
-                    <div className="flex gap-2">
-                      <Input
-                        id="essay-private-password"
-                        type="password"
-                        value={password}
-                        autoComplete="off"
-                        data-1p-ignore
-                        placeholder={
-                          hasPassword
-                            ? "已设置（留空表示不修改）"
-                            : "给这封信设一个密码"
-                        }
-                        onChange={(e) => setPassword(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key !== "Enter") return;
-                          e.preventDefault();
-                          void savePassword();
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={passwordBusy || password.trim() === ""}
-                        onClick={() => void savePassword()}
-                      >
-                        保存
-                      </Button>
-                    </div>
-
-                    {hasPassword ? (
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-[11px] leading-relaxed text-muted-foreground">
-                          已经有密码。留空保存不会改动它。撤除之后这一篇仍然是私密的，
-                          只是除了你谁都看不见。
-                        </p>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          disabled={passwordBusy}
-                          onClick={() => void clearPassword()}
-                        >
-                          撤除
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </Section>
-
-              <Section title="归类">
-                <Select
-                  items={[
-                    { value: NO_TOPIC, label: "不属于任何专题" },
-                    ...topics.map((topic) => ({
-                      value: topic.id,
-                      label: topic.name,
-                    })),
-                  ]}
-                  value={topicId}
-                  onValueChange={(next) => {
-                    // 下拉的 `onValueChange` 可能给出 null（清空选择）。这一项没有
-                    // 「空」这个动作 —— 不想归类就选「不属于任何专题」，那是一个真实
-                    // 的选项、对应数据库里的 NULL。所以 null 直接忽略。
-                    if (next === null) return;
-
-                    setTopicId(next);
-                  }}
-                >
-                  <SelectTrigger className="w-full" aria-label="专题">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_TOPIC}>不属于任何专题</SelectItem>
-                    {topics.map((topic) => (
-                      <SelectItem key={topic.id} value={topic.id}>
-                        {topic.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Section>
-
-              <Section title="标记">
-                <ToggleRow
-                  id="essay-bookmark"
-                  label="加书签"
-                  hint="列表里以绸带标出这一篇，表示值得回头读。"
-                  checked={bookmark}
-                  onCheckedChange={(next) => {
-                    setBookmark(next);
-                  }}
-                />
-              </Section>
-
-              <Section title="公开地址">
-                {status === "published" ? (
-                  <a
-                    href={`/essays/${essay.slug}`}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="block truncate font-mono text-xs text-muted-foreground underline underline-offset-4"
-                  >
-                    /essays/{essay.slug}
-                  </a>
-                ) : (
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
-                    草稿没有公开地址。发布后这一篇将出现在 /essays/
-                    {essay.slug}。
-                  </p>
-                )}
-              </Section>
-
-              {/*
-                ── 保存按钮 ─────────────────────────────────────────────────
-                它是**侧栏这一侧唯一的提交入口**。
-
-                正文与标题仍然是自动保存的：正文停止输入 1.5 秒落地，标题与短标识
-                失焦即存 —— 那两样是持续在写的东西，每一步都值得留住。而这块面板里
-                的选项（心情、天气、收件人、专题、书签、发布状态）改了之后只停在本地，
-                等这一个按钮。
-
-                分开的理由不是「一致性」，是两种东西的节奏不同：选项是「改完就走」
-                的，一次提交比几次各自为政的请求更接近作者心里那件事 ——「这一篇存
-                好了」。
-
-                `sticky` 与 `-bottom-4` 与文章编辑器那一处逐条一致（含那段关于
-                padding box 的说明），理由见 `article-editor.tsx`。
-              */}
-              <div className="-bottom-4 -mx-4 sticky z-10 border-t border-border/60 bg-card/95 px-4 pt-3 pb-1 backdrop-blur-md">
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={saveState === "saving"}
-                  onClick={() => void saveEverything()}
-                >
-                  {saveState === "saving" ? (
-                    <Loader2Icon className="animate-spin" data-icon="inline-start" />
-                  ) : (
-                    <CheckIcon data-icon="inline-start" />
-                  )}
-                  {saveState === "saving" ? "保存中…" : "保存"}
-                </Button>
-              </div>
-
-              <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void handleDelete()}
-                  disabled={busy}
-                >
-                  <Trash2Icon data-icon="inline-start" />
-                  删除这篇随笔
-                </Button>
-              </div>
+              <DigestFieldNotice
+                view={digest.view("slug")}
+                undoLabel="Slug：撤销生成"
+                onUndo={() => digest.undo("slug")}
+              />
             </div>
-          </aside>
-        </div>
+          }
+          collapseAnimation
+        />
       </div>
     </div>
   );

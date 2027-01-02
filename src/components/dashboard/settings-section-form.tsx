@@ -480,19 +480,50 @@ export function SettingsSectionForm({
   );
 }
 
-/** 保存栏位于所属表单内，由 useFormStatus 读取提交状态。 */
+/** 保存栏位于所属表单内，未滚到底部时吸底停靠，有改动时显示「有改动」提示。 */
 export function SaveBar({ error }: { error?: string }) {
   const { pending } = useFormStatus();
+  const barRef = React.useRef<HTMLDivElement | null>(null);
+  const [dirty, setDirty] = React.useState(false);
+  const wasPending = React.useRef(false);
+
+  React.useEffect(() => {
+    if (wasPending.current && !pending && !error) {
+      setDirty(false);
+    }
+    wasPending.current = pending;
+  }, [pending, error]);
+
+  React.useEffect(() => {
+    const form = barRef.current?.closest("form");
+    if (!form) return;
+
+    const markDirty = () => setDirty(true);
+    const onFormClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest('[role="switch"], [role="radio"], [role="checkbox"], [role="tab"], [role="option"]')
+      ) {
+        setDirty(true);
+      }
+    };
+
+    form.addEventListener("input", markDirty);
+    form.addEventListener("change", markDirty);
+    form.addEventListener("click", onFormClick);
+    return () => {
+      form.removeEventListener("input", markDirty);
+      form.removeEventListener("change", markDirty);
+      form.removeEventListener("click", onFormClick);
+    };
+  }, []);
 
   return (
-    <div className="flex items-center gap-3 border-t border-border py-3">
-      {/*
-        ⚠️ 错误文案排在按钮**前面**，不开 `ml-auto` 之类的对齐把戏。
-
-        这一条保存栏的位置是既定的（按钮靠左），额外的对齐规则会把它推到右边去，
-        于是**每一页**的保存按钮都跟着挪 —— 那不是这一处该做的改动。文案在左、
-        按钮紧随其后，读起来是「这块没存上，再按一次」。
-      */}
+    <div
+      ref={barRef}
+      className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t border-border/75 bg-card/75 px-4 py-3 backdrop-blur-xl supports-[backdrop-filter]:bg-card/70 sm:-mx-6 sm:px-6 dark:bg-background/75"
+    >
       {error ? (
         <p className="text-xs text-destructive" role="alert">
           {error}
@@ -502,6 +533,13 @@ export function SaveBar({ error }: { error?: string }) {
       <Button type="submit" disabled={pending}>
         {pending ? "保存中…" : "保存设置"}
       </Button>
+
+      {dirty && !pending ? (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+          <span className="size-1.5 rounded-full bg-current" aria-hidden />
+          有改动
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -912,12 +950,13 @@ function ColorInput({
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2">
+      <div className="relative flex items-center">
         <ColorPickerButton
           value={value}
           onChange={onChange}
           label={`${descriptor.label}调色板`}
           alpha={false}
+          className="absolute top-1.5 bottom-1.5 left-1.5 z-10 h-auto! w-auto! aspect-square rounded-[5px]!"
         />
         <Input
           id={id}
@@ -926,7 +965,7 @@ function ColorInput({
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={Boolean(error)}
           placeholder="#0066cc"
-          className="font-mono text-sm"
+          className="pl-9.5! font-mono text-sm"
         />
       </div>
     </div>

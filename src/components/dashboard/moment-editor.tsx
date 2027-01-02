@@ -1,15 +1,16 @@
 "use client";
 
 import {
+  ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   ImagesIcon,
   ImagePlusIcon,
   Loader2Icon,
-  SendIcon,
   XIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -17,16 +18,14 @@ import { useToast } from "@/components/feedback/toast";
 import { MediaGalleryModal } from "@/components/media/media-gallery-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { pushContentUpdateAction } from "@/lib/actions/realtime";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { uploadMediaAction } from "@/lib/actions/media";
 import { discardMomentUploadAction, saveMomentAction } from "@/lib/actions/moments";
 import type { Media, MomentStatus } from "@/lib/db/schema";
 import { appendProbe, probeMediaFile } from "@/lib/media-probe";
 import type { MomentWithRelations } from "@/lib/services/moments";
 import { MOMENT_COLLECTION } from "@/lib/settings/content";
+import { cn } from "@/lib/utils";
 import {
   MEDIA_COLLECTION_FIELD,
   MEDIA_FILE_FIELD,
@@ -67,9 +66,11 @@ const STATUS_LABEL: Record<MomentStatus, string> = {
 
 export function MomentEditor({
   moment,
+  author,
 }: {
   /** `null` 表示新建。 */
   moment: MomentWithRelations | null;
+  author?: { name: string; avatar: string };
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -86,6 +87,15 @@ export function MomentEditor({
   const [pickerOpen, setPickerOpen] = React.useState(false);
 
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+
+  // 随正文行数自动撑开高度，保持无框流式输入手感。
+  React.useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 180)}px`;
+  }, [content]);
 
   /*
     计数按**去掉首尾空白之后**的长度算，与服务端那条 `.trim().max(2000)` 对齐。
@@ -227,97 +237,80 @@ export function MomentEditor({
     if (!result.ok) toast.error("无法移除附件", result.message);
   }
 
+  const authorInitial = (author?.name?.trim().slice(0, 1) || "我").toUpperCase();
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            {moment === null ? "新瞬息" : "编辑瞬息"}
-            {moment === null ? null : (
-              <Badge variant={status === "published" ? "default" : "secondary"}>
-                {STATUS_LABEL[status]}
-              </Badge>
-            )}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            一段短文字；单独成行的链接会渲染成卡片，图片与视频附于文字之后。
-          </p>
+    <div className="mx-auto flex w-full max-w-xl flex-col py-2 sm:py-4">
+      {/* 顶部极简导航条：左侧返回，移动端右侧置顶发布按钮 */}
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/dashboard/moments"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-4" aria-hidden />
+            <span>{moment === null ? "取消" : "返回瞬息"}</span>
+          </Link>
+          {moment === null ? null : (
+            <Badge variant={status === "published" ? "default" : "secondary"}>
+              {STATUS_LABEL[status]}
+            </Badge>
+          )}
         </div>
+
+        <Button
+          type="button"
+          size="sm"
+          disabled={!canSave}
+          onClick={() => void save("published")}
+          className="rounded-full! px-4! sm:hidden"
+        >
+          {busy === "saving" ? <Loader2Icon className="animate-spin" /> : null}
+          {status === "published" ? "更新" : "发布"}
+        </Button>
       </div>
 
-      {/* ------------------------------ 正文 ------------------------------ */}
-      <Card>
-        <CardContent className="space-y-2">
-          <Label htmlFor="moment-content">正文</Label>
-          <Textarea
+      {/* 无框化发帖主区域：头像 + 透明自增高输入框 + 附件网格 */}
+      <div className="flex items-start gap-3.5">
+        {author?.avatar ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={author.avatar}
+            alt={author.name || "作者头像"}
+            className="mt-0.5 size-10 shrink-0 rounded-full object-cover ring-1 ring-border/60"
+          />
+        ) : (
+          <div
+            aria-hidden
+            className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold text-muted-foreground ring-1 ring-border/60"
+          >
+            {authorInitial}
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1 space-y-4">
+          <textarea
+            ref={textareaRef}
             id="moment-content"
-            rows={6}
             value={content}
             onChange={(event) => setContent(event.target.value)}
+            aria-label="瞬息正文"
             aria-invalid={fieldErrors.content ? true : undefined}
-            placeholder="此刻在想什么…"
+            placeholder="有什么新鲜事？"
+            className="block min-h-[180px] w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/55 sm:min-h-[220px]"
           />
-          <div className="flex items-center justify-between gap-3">
-            <p
-              className={
-                overLimit
-                  ? "text-xs text-destructive"
-                  : "text-xs text-muted-foreground"
-              }
-            >
-              {contentLength} / {MAX_MOMENT_CONTENT_LENGTH}
-            </p>
-            {fieldErrors.content ? (
-              <p className="text-xs text-destructive">{fieldErrors.content.join(" ")}</p>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
 
-      {/* ------------------------------ 附件 ------------------------------ */}
-      <Card>
-        <CardContent className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Label>附件</Label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                图片或视频，排在正文之后。可从相册选择，也可直接上传；用条目上的
-                箭头调整顺序。
-              </p>
-            </div>
+          {fieldErrors.content ? (
+            <p className="text-xs text-destructive">{fieldErrors.content.join(" ")}</p>
+          ) : null}
 
-            <div className="flex shrink-0 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy !== null}
-                onClick={() => setPickerOpen(true)}
-              >
-                <ImagesIcon />
-                从相册选
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy !== null}
-                onClick={() => fileInput.current?.click()}
-              >
-                {busy === "uploading" ? (
-                  <Loader2Icon className="animate-spin" />
-                ) : (
-                  <ImagePlusIcon />
-                )}
-                上传
-              </Button>
-            </div>
-          </div>
+          {message ? (
+            <p className="text-xs text-destructive">{message}</p>
+          ) : null}
 
           {/*
             `accept` 只过滤文件选择器里的条目，**不是**校验 —— 真正的把关在服务端的
-            类型白名单。两者都要有：前者省掉一次注定失败的往返，后者才拦得住人。
+            类型白名单。
           */}
           <input
             ref={fileInput}
@@ -331,137 +324,146 @@ export function MomentEditor({
             }}
           />
 
-          {attachments.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              disabled={busy !== null}
-              className="flex w-full flex-col items-center gap-1.5 rounded-lg border border-dashed border-border px-4 py-8 text-center transition-colors hover:bg-muted/40"
+          {attachments.length > 0 ? (
+            <ul
+              className={cn(
+                "grid gap-1.5",
+                attachments.length === 1
+                  ? "grid-cols-1 max-w-sm"
+                  : attachments.length === 2
+                    ? "grid-cols-2"
+                    : "grid-cols-3",
+              )}
             >
-              <ImagePlusIcon className="size-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground">
-                尚无附件。可从相册选择，也可上传。
-              </span>
-            </button>
-          ) : (
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {attachments.map((item, index) => (
-                <li key={item.id} className="group relative">
+                <li key={item.id} className="group relative overflow-hidden rounded-xl bg-muted">
                   {item.mimeType.startsWith("video/") ? (
-                    /*
-                      视频用 `preload="metadata"` 只拉文件头画第一帧 —— 一屏几个视频
-                      各自缓冲会把带宽同时开好几路，而这里只需要一张静止的封面。
-                    */
                     <video
                       src={item.url}
                       preload="metadata"
                       muted
-                      className="aspect-square w-full rounded-lg border border-border/70 object-cover"
+                      className="aspect-square w-full object-cover"
                     />
                   ) : (
                     /* eslint-disable-next-line @next/next/no-img-element -- 地址由运行时上传产生 */
                     <img
                       src={item.url}
                       alt={item.alt}
-                      className="aspect-square w-full rounded-lg border border-border/70 object-cover"
+                      className="aspect-square w-full object-cover"
                     />
                   )}
 
-                  {/*
-                    左上角是**序号**，不是装饰。顺序会被写成 `sort_order`，而网格在换行
-                    处的阅读顺序并不像人以为的那么显然 —— 三列排到第四格时，它在第二行
-                    行首，但屏幕上它紧挨着第一格的下面。
-                  */}
-                  <span className="absolute top-1 left-1 grid size-5 place-items-center rounded-md bg-card/85 text-[10px] font-medium text-muted-foreground backdrop-blur">
-                    {index + 1}
-                  </span>
+                  {attachments.length > 1 ? (
+                    <span className="absolute top-1.5 left-1.5 grid size-5 place-items-center rounded-full bg-black/60 text-[10px] font-medium text-white backdrop-blur-sm">
+                      {index + 1}
+                    </span>
+                  ) : null}
 
-                  {/*
-                    前后排列用两个按钮，不做拖拽。
+                  {attachments.length > 1 ? (
+                    <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      <button
+                        type="button"
+                        aria-label="往前移"
+                        disabled={index === 0}
+                        onClick={() => move(index, -1)}
+                        className="grid size-6 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80 disabled:invisible"
+                      >
+                        <ChevronLeftIcon className="size-3.5" />
+                      </button>
 
-                    拖拽在两种情况下都不如一次点击确定：手指拖（触屏没有 hover，也没有
-                    「拖到哪一格」的清晰反馈）与「把最后一张拖到最前面」（要经过中间每一
-                    格的判定）。而这些附件通常只有几张，一次挪一格的代价可以忽略。
-                  */}
-                  <div className="absolute inset-x-1 bottom-1 flex justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                    <button
-                      type="button"
-                      aria-label="往前移"
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                      className="grid size-6 place-items-center rounded-md bg-card/85 text-muted-foreground backdrop-blur transition-colors hover:text-foreground disabled:invisible"
-                    >
-                      <ChevronLeftIcon className="size-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label="往后移"
-                      disabled={index === attachments.length - 1}
-                      onClick={() => move(index, 1)}
-                      className="grid size-6 place-items-center rounded-md bg-card/85 text-muted-foreground backdrop-blur transition-colors hover:text-foreground disabled:invisible"
-                    >
-                      <ChevronRightIcon className="size-3.5" />
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        aria-label="往后移"
+                        disabled={index === attachments.length - 1}
+                        onClick={() => move(index, 1)}
+                        className="grid size-6 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80 disabled:invisible"
+                      >
+                        <ChevronRightIcon className="size-3.5" />
+                      </button>
+                    </div>
+                  ) : null}
 
                   <button
                     type="button"
                     aria-label="移除此附件"
                     onClick={() => void remove(item)}
-                    className="absolute top-1 right-1 grid size-6 place-items-center rounded-md bg-card/85 text-muted-foreground opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive"
+                    className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-destructive"
                   >
                     <XIcon className="size-3.5" />
                   </button>
                 </li>
               ))}
             </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* ------------------------------ 保存 ------------------------------ */}
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border/70 pt-4">
-        {message ? (
-          <p className="mr-auto text-sm text-destructive">{message}</p>
-        ) : null}
-
-        {/*
-          「降到草稿」这条路的说法随当前状态而变：一条草稿上没有「撤回」可言，而一条
-          已发布的内容上，「保存草稿」听起来像保存但不发布 —— 两句话说的是同一件事，
-          但只有一句在当时的语境里读得通。
-        */}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!canSave}
-          onClick={() => void save("draft")}
-        >
-          {status === "published" ? <ClockIcon /> : null}
-          {status === "published" ? "撤回为草稿" : "保存草稿"}
-        </Button>
-
-        <Button
-          type="button"
-          disabled={!canSave}
-          onClick={() => void save("published")}
-        >
-          {busy === "saving" ? (
-            <Loader2Icon className="animate-spin" />
-          ) : (
-            <SendIcon />
-          )}
-          {status === "published" ? "保存并更新" : "发布"}
-        </Button>
+          ) : null}
+        </div>
       </div>
 
-      {/*
-        相册选择器。**多选** —— 一次挑几张是常态，而「挑一张、关掉、再开一次」的开销
-        全在重复的那几步上。
+      {/* 底部发帖工具条：左侧图标工具 + 字数，右侧草稿与胶囊发布按钮 */}
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-border/50 pt-3">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            title="从相册选择"
+            aria-label="从相册选择"
+            disabled={busy !== null}
+            onClick={() => setPickerOpen(true)}
+            className="inline-flex size-9 items-center justify-center rounded-full text-primary transition-colors hover:bg-primary/10 disabled:opacity-45"
+          >
+            <ImagesIcon className="size-[18px]" aria-hidden />
+          </button>
 
-        不给 `initialItems`：它自己会去拉第一页。这里没有像文章编辑器那样先查一次库，
-        因为这个浮层只在被打开时才需要数据，而它在整个编辑过程里可能一次都不开。
-      */}
+          <button
+            type="button"
+            title="上传图片或视频"
+            aria-label="上传图片或视频"
+            disabled={busy !== null}
+            onClick={() => fileInput.current?.click()}
+            className="inline-flex size-9 items-center justify-center rounded-full text-primary transition-colors hover:bg-primary/10 disabled:opacity-45"
+          >
+            {busy === "uploading" ? (
+              <Loader2Icon className="size-[18px] animate-spin" aria-hidden />
+            ) : (
+              <ImagePlusIcon className="size-[18px]" aria-hidden />
+            )}
+          </button>
+
+          <span className="mx-1.5 h-4 w-px bg-border/60" aria-hidden />
+
+          <span
+            className={cn(
+              "text-xs tabular-nums",
+              overLimit ? "font-medium text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {contentLength} / {MAX_MOMENT_CONTENT_LENGTH}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!canSave}
+            onClick={() => void save("draft")}
+            className="rounded-full! text-muted-foreground hover:text-foreground"
+          >
+            {status === "published" ? <ClockIcon className="size-3.5" /> : null}
+            {status === "published" ? "撤回草稿" : "存草稿"}
+          </Button>
+
+          <Button
+            type="button"
+            disabled={!canSave}
+            onClick={() => void save("published")}
+            className="hidden rounded-full! px-5! sm:inline-flex"
+          >
+            {busy === "saving" ? <Loader2Icon className="animate-spin" /> : null}
+            {status === "published" ? "保存并更新" : "发布"}
+          </Button>
+        </div>
+      </div>
+
       {pickerOpen ? (
         <MediaGalleryModal
           multiple

@@ -1,22 +1,27 @@
 "use client";
 
-import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  Code2Icon,
+  FileCode2Icon,
+  InfoIcon,
+  Loader2Icon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as React from "react";
-import { useActionState } from "react";
 
 import { CodeField } from "@/components/dashboard/code-field";
 import { useModal } from "@/components/feedback/modal";
 import { useToast } from "@/components/feedback/toast";
+import { SearchableMultiSelect, type SelectOption } from "@/components/ui/advanced-select";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -24,15 +29,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SideDrawer } from "@/components/ui/side-drawer";
+import { SplitButton, type SplitButtonItem } from "@/components/ui/split-button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  deleteCustomAssetAction,
+  saveCustomAssetAction,
+} from "@/lib/actions/custom-assets";
+import {
   deleteSettingAction,
   saveCustomSettingAction,
-  type SettingsFormState,
 } from "@/lib/actions/settings";
+import {
+  CUSTOM_CSS_PREFIX,
+  CUSTOM_JS_PREFIX,
+  customAssetKind,
+  getBlockedDependencyKeys,
+  isValidCustomAssetSuffix,
+  parseCustomAssetValue,
+} from "@/lib/custom-assets";
 import type { SiteSetting } from "@/lib/db/schema";
 import {
+  isInternalSettingKey,
   isReservedDomain,
   isValueTypeAllowed,
   languageForValueType,
@@ -428,79 +447,159 @@ function ExposureTag({ exposure }: { exposure: Exposure }) {
 /* 面板                                                                        */
 /* -------------------------------------------------------------------------- */
 
+export type CustomSettingsHeader = {
+  groupHref: string;
+  groupLabel: string;
+  title: string;
+  description: string;
+};
+
+type AssetDrawerState = {
+  kind: "css" | "js";
+  originalKey?: string;
+  suffix: string;
+  deps: string[];
+  code: string;
+};
+
 export function CustomSettingsPanel({
   settings,
   systemEntries,
+  isAdmin = true,
+  header,
 }: {
   settings: readonly SiteSetting[];
   systemEntries: readonly SystemEntryProp[];
+  isAdmin?: boolean;
+  header?: CustomSettingsHeader;
 }) {
+  const router = useRouter();
   const toast = useToast();
   const modal = useModal();
 
-  const [createDraft, setCreateDraft] = React.useState<SettingDraft>(emptyDraft);
-  const [createErrors, setCreateErrors] = React.useState<
-    Record<string, string[]>
-  >({});
+  // 普通自定义配置项抽屉（新建或编辑）
+  const [settingDrawerOpen, setSettingDrawerOpen] = React.useState(false);
+  const [settingDraft, setSettingDraft] = React.useState<SettingDraft>(emptyDraft);
+  const [settingErrors, setSettingErrors] = React.useState<Record<string, string[]>>({});
+  const [settingSaving, setSettingSaving] = React.useState(false);
+  const [editingRowMeta, setEditingRowMeta] = React.useState<SettingRow | null>(null);
 
-  /**
-   * 改草稿时**顺带补上已知键的默认归属**。
-   *
-   * ══════════════════════════════════════════════════════════════════════
-   *  它解决的是什么
-   * ══════════════════════════════════════════════════════════════════════
-   * 有些键是**程序先有、站主想改再交给他**的（`KNOWN_CUSTOM_KEYS` 里带 `owner`
-   * 的那几条）。那种键如果一上来就归「自定义」，站主会以为自己必须自己填 ——
-   * 而他在填之前根本不知道系统已经有一个值在生效。
-   *
-   * 归「系统」则相反：面板里先显示系统当前用的值（只读），他看明白了再改成
-   * 「自定义」去覆盖。**先看见、再决定要不要改。**
-   *
-   * ── ⚠️ 两条边界 ────────────────────────────────────────────────────────
-   *   1. **只在键名对上时动它。** 认不出来的键一个字都不改 —— 那正是 `custom`
-   *      这个默认值存在的意义。
-   *   2. **它是一次默认值的补全，不是锁定。** 站主改完归属之后不再动键名，这个
-   *      包装函数就不会再碰它（键名没变 → 下面的判断结果不变 → 但归属已经是他
-   *      选的那个）。**改键名会重新触发一次**，而那时他认为自己在换一个配置项，
-   *      重置归属是合理的。
-   */
+  // 自定义 CSS / JS 专用抽屉
+  const [assetDrawer, setAssetDrawer] = React.useState<AssetDrawerState | null>(null);
+  const [assetSaving, setAssetSaving] = React.useState(false);
+  const [assetSuffixError, setAssetSuffixError] = React.useState<string | null>(null);
+
   function applyKnownOwnerDefault(next: SettingDraft): void {
+    if (next.originalKey !== "") {
+      setSettingDraft(next);
+      return;
+    }
     const key = composeSettingKey(next.domain, next.name);
     const owner = defaultOwnerFor(key);
-
-    setCreateDraft(owner ? { ...next, owner } : next);
+    setSettingDraft(owner ? { ...next, owner } : next);
   }
 
-  /*
-    第一个返回值（最近一次的结果）这里用不上：它已经被上面那个包装函数消费掉了，
-    失败信息也由包装函数写进了 `createErrors`。留一个空位而不是起个用不到的名字。
-  */
-  const [, formAction, pending] = useActionState(
-    React.useCallback(
-      async (prev: SettingsFormState, formData: FormData) => {
-        const result = await saveCustomSettingAction(prev, formData);
+  function openCreateSettingDrawer() {
+    setEditingRowMeta(null);
+    setSettingDraft(emptyDraft());
+    setSettingErrors({});
+    setSettingDrawerOpen(true);
+  }
 
-        if (result?.ok) {
-          /*
-            成功即清空，好接着录下一条。
+  function openAssetDrawer(kind: "css" | "js", existing?: SettingRow) {
+    const prefix = kind === "css" ? CUSTOM_CSS_PREFIX : CUSTOM_JS_PREFIX;
+    if (existing) {
+      const parsed = parseCustomAssetValue(existing.value);
+      setAssetDrawer({
+        kind,
+        originalKey: existing.key,
+        suffix: existing.key.startsWith(prefix)
+          ? existing.key.slice(prefix.length)
+          : existing.key,
+        deps: parsed.deps,
+        code: parsed.code,
+      });
+    } else {
+      setAssetDrawer({
+        kind,
+        suffix: "",
+        deps: [],
+        code: "",
+      });
+    }
+    setAssetSuffixError(null);
+  }
 
-            这一步放在 action 里而不是 effect 里：它是一次事件驱动的状态更新（「刚才那次
-            提交成功了」），不是「跟着 props 同步」。
-          */
-          setCreateDraft(emptyDraft());
-          setCreateErrors({});
-          toast.success("配置项已添加");
-        } else if (result) {
-          setCreateErrors(result.fieldErrors ?? {});
-          toast.error("添加失败", result.message);
+  async function handleSaveSetting() {
+    setSettingSaving(true);
+    try {
+      const result = await saveCustomSettingAction(null, draftToFormData(settingDraft));
+      if (result?.ok) {
+        toast.success(
+          settingDraft.originalKey ? "配置项已保存" : "配置项已添加",
+          result.data.key,
+        );
+        setSettingDrawerOpen(false);
+        setSettingErrors({});
+        router.refresh();
+      } else if (result) {
+        setSettingErrors(result.fieldErrors ?? {});
+        toast.error(settingDraft.originalKey ? "保存失败" : "添加失败", result.message);
+      }
+    } finally {
+      setSettingSaving(false);
+    }
+  }
+
+  async function handleSaveAsset() {
+    if (!assetDrawer) return;
+    const trimmedSuffix = assetDrawer.suffix.trim();
+    if (!trimmedSuffix) {
+      setAssetSuffixError("请输入后置键名。");
+      return;
+    }
+    if (!isValidCustomAssetSuffix(trimmedSuffix)) {
+      setAssetSuffixError("仅支持英文字母、数字、下划线（_）、连字符（-）和点（.），最长 64 字符。");
+      return;
+    }
+
+    setAssetSuffixError(null);
+    setAssetSaving(true);
+    try {
+      const result = await saveCustomAssetAction({
+        kind: assetDrawer.kind,
+        suffix: trimmedSuffix,
+        originalKey: assetDrawer.originalKey,
+        code: assetDrawer.code,
+        deps: assetDrawer.deps,
+      });
+      if (result.ok) {
+        const versionTag =
+          "data" in result &&
+          result.data &&
+          typeof result.data === "object" &&
+          "version" in result.data
+            ? ` · v${String((result.data as { version: number }).version)}`
+            : "";
+        if ("syntaxWarning" in result && result.syntaxWarning) {
+          toast.warning(
+            `已保存，但存在语法问题（前台将跳过载入）`,
+            String(result.syntaxWarning),
+          );
+        } else {
+          toast.success(
+            `${assetDrawer.kind === "css" ? "自定义 CSS" : "自定义 JavaScript"} 已保存${versionTag}`,
+          );
         }
-
-        return result;
-      },
-      [toast],
-    ),
-    null,
-  );
+        setAssetDrawer(null);
+        router.refresh();
+      } else {
+        toast.error("保存失败", result.message);
+      }
+    } finally {
+      setAssetSaving(false);
+    }
+  }
 
   /*
     这一页管的是**注册表没有描述过**的行。
@@ -512,16 +611,8 @@ export function CustomSettingsPanel({
     const all = [
       ...settings
         .filter((setting) => !getDescriptor(setting.key))
-        /*
-          治标：`system.` 开头的行由本站自己写入，不该出现在此处。
-
-          根因是相关行的 `owner` 列落成了 `custom` —— 该页按「有没有描述」筛，不按
-          owner 筛，于是运行期数据被当成可编辑的自定义项。真正的修法是让写入方把
-          owner 写对并清一次存量数据；在此之前先按前缀挡住。
-
-          将来要删的是新增的过滤器，不是别处：`getDescriptor` 只会越来越全，挡不住该情形。
-        */
-        .filter((setting) => !setting.key.startsWith("system."))
+        // 屏蔽所有系统 / 安全 / 内置应用命名空间前缀，防止内部运行期键或历史停用键泄漏到自定义配置项列表。
+        .filter((setting) => !isInternalSettingKey(setting.key))
         .map(rowFromSetting),
       ...systemEntries.map(rowFromSystem),
     ];
@@ -570,28 +661,9 @@ export function CustomSettingsPanel({
     return [...byDomain.entries()];
   }, [rows]);
 
-  /* ------------------------------ 编辑弹窗 ------------------------------ */
-
-  /**
-   * 打开某一项的详情与编辑。
-   *
-   * ── 为什么用 ref 把「提交」传出去 ────────────────────────────────────
-   * 弹窗的 `content` 是一次性传进去的 React 元素，主体的状态活在它自己内部；而弹窗的
-   * 主按钮（`onPrimary`）在外面。这个 ref 是两者之间唯一的通道 —— 主体每次草稿变化都
-   * 重新登记一次提交函数，外面按下去时调用的就是最新那一份。
-   *
-   * 反过来把草稿提到这一层也能做到，但那样每敲一个字符都会让整个列表重渲染一遍。
-   */
-  const editorRef = React.useRef<SettingEditorHandle | null>(null);
+  /* 打开编辑抽屉 */
 
   async function openEditor(row: SettingRow) {
-    /*
-      库外项：只读的详情。
-
-      连值都改不了 —— 那个值在进程启动时（或构建时）就定死了，界面上改的只是一个副本，
-      刷新就没了。站主要改它，唯一有效的办法是去改对应的文件。所以这里不给保存按钮，
-      只有一个「好」。
-    */
     if (row.providedBy) {
       await modal.open({
         size: "lg",
@@ -604,41 +676,19 @@ export function CustomSettingsPanel({
       return;
     }
 
-    editorRef.current = null;
+    const assetKind = customAssetKind(row.key);
+    if (assetKind && row.owner === "custom") {
+      openAssetDrawer(assetKind, row);
+      return;
+    }
 
-    await modal.open({
-      size: "lg",
-      variant: "confirm",
-      title: row.key,
-      description: editorDescription(row),
-      primaryLabel: "保存",
-      cancelLabel: "取消",
-      content: (
-        <SettingEditor
-          key={row.id}
-          ref={editorRef}
-          initial={draftFromRow(row)}
-        />
-      ),
-      /*
-        返回 `false` 表示「先别关」—— 校验没过或者保存失败时，弹窗得留着让人改。
-        成功时 action 会重新验证路径，列表跟着刷新。
-      */
-      onPrimary: async () => {
-        const submit = editorRef.current?.submit;
-        if (!submit) return false;
-        return (await submit()) ? undefined : false;
-      },
-    });
+    setEditingRowMeta(row);
+    setSettingDraft(draftFromRow(row));
+    setSettingErrors({});
+    setSettingDrawerOpen(true);
   }
 
   async function handleDelete(row: SettingRow) {
-    /*
-      库外项的删除键是灰的，但**仍然可以点** —— 点了要说清楚为什么删不掉。
-
-      做成真正禁用（`disabled`）的话，按下去什么都不会发生，站主只会以为按钮坏了。
-      灰色的样子已经传达了「这一项不由你处置」，那一下点击则用来解释原因。
-    */
     if (row.providedBy) {
       await modal.open({
         variant: "info",
@@ -650,10 +700,15 @@ export function CustomSettingsPanel({
       return;
     }
 
+    const assetKind = customAssetKind(row.key);
     const confirmed = await modal.confirm({
       variant: "warning",
-      title: "删除此项配置？",
-      description: "引用此配置项的代码或页面将回退至各自的默认值。此操作不可撤销。",
+      title: assetKind
+        ? `删除此自定义 ${assetKind.toUpperCase()}？`
+        : "删除此项配置？",
+      description: assetKind
+        ? "删除后将自动移除其他项对该资源的依赖引用，并刷新前台资源版本。此操作不可撤销。"
+        : "引用此配置项的代码或页面将回退至各自的默认值。此操作不可撤销。",
       content: row.key,
       primaryLabel: "删除",
       cancelLabel: "取消",
@@ -661,43 +716,116 @@ export function CustomSettingsPanel({
 
     if (!confirmed) return;
 
-    const result = await deleteSettingAction(row.key);
-    if (result.ok) toast.success("配置项已删除");
-    else toast.error("删除失败", result.message);
+    const result = assetKind
+      ? await deleteCustomAssetAction(row.key)
+      : await deleteSettingAction(row.key);
+    if (result.ok) {
+      toast.success(assetKind ? "前台扩展已删除" : "配置项已删除");
+      router.refresh();
+    } else {
+      toast.error("删除失败", result.message);
+    }
   }
+
+  // 计算自定义 CSS / JS 抽屉中的依赖/引用选项（含循环依赖禁用态）
+  const assetDepOptions = React.useMemo<SelectOption[]>(() => {
+    if (!assetDrawer) return [];
+    const prefix = assetDrawer.kind === "css" ? CUSTOM_CSS_PREFIX : CUSTOM_JS_PREFIX;
+    const sameKindNodes = settings
+      .filter((s) => s.key.startsWith(prefix) && s.owner === "custom")
+      .map((s) => ({
+        key: s.key,
+        deps: parseCustomAssetValue(s.value).deps,
+      }));
+
+    const currentKey =
+      assetDrawer.originalKey ??
+      (assetDrawer.suffix.trim() ? `${prefix}${assetDrawer.suffix.trim()}` : "");
+
+    const blocked = currentKey
+      ? getBlockedDependencyKeys(sameKindNodes, currentKey)
+      : new Set<string>();
+
+    return sameKindNodes
+      .filter((node) => node.key !== currentKey)
+      .map((node) => {
+        const isBlocked = blocked.has(node.key);
+        return {
+          value: node.key,
+          label: node.key.slice(prefix.length),
+          disabled: isBlocked,
+          disabledReason: isBlocked
+            ? assetDrawer.kind === "css"
+              ? "已依赖当前样式"
+              : "已引用当前脚本"
+            : undefined,
+        };
+      });
+  }, [assetDrawer, settings]);
+
+  const splitMenuItems = React.useMemo<SplitButtonItem[]>(
+    () => [
+      {
+        key: "new-css",
+        label: "新建自定义 CSS…",
+        description: "存入 custom.css.*，在前台样式后载入",
+        icon: <Code2Icon className="size-4" />,
+        disabled: !isAdmin,
+        onSelect: () => openAssetDrawer("css"),
+      },
+      {
+        key: "new-js",
+        label: "新建自定义 JavaScript…",
+        description: "存入 custom.js.*，支持脚本间相互引用",
+        icon: <FileCode2Icon className="size-4" />,
+        disabled: !isAdmin,
+        onSelect: () => openAssetDrawer("js"),
+      },
+    ],
+    [isAdmin],
+  );
 
   /* -------------------------------- 渲染 -------------------------------- */
 
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <CardTitle>新建配置项</CardTitle>
-          <CardDescription>
-            值按所选类型解析后存入。键名由注册域与名称两段拼成。
-          </CardDescription>
-        </CardHeader>
+    <div className="space-y-6">
+      {header ? (
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <Link
+              href={header.groupHref}
+              className="group inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground max-lg:hidden"
+            >
+              <ArrowLeftIcon className="size-3.5 transition-transform group-hover:-translate-x-0.5" />
+              {header.groupLabel}
+            </Link>
+            <h1 className="mt-4 text-2xl font-semibold tracking-tight">
+              {header.title}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {header.description}
+            </p>
+          </div>
 
-        <CardContent>
-          <form action={formAction} className="space-y-5">
-            <SettingFields
-              draft={createDraft}
-              onChange={applyKnownOwnerDefault}
-              errors={createErrors}
-              idPrefix="new"
-            />
-
-            <Button type="submit" variant="outline" disabled={pending}>
-              {pending ? (
-                <Loader2Icon className="animate-spin" data-icon="inline-start" />
-              ) : (
-                <PlusIcon data-icon="inline-start" />
-              )}
-              {pending ? "添加中…" : "添加配置项"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+          <SplitButton
+            label="新建配置项"
+            icon={<PlusIcon className="size-4" data-icon="inline-start" />}
+            onClick={openCreateSettingDrawer}
+            items={splitMenuItems}
+            menuLabel="新建前台扩展"
+          />
+        </header>
+      ) : (
+        <div className="flex justify-end">
+          <SplitButton
+            label="新建配置项"
+            icon={<PlusIcon className="size-4" data-icon="inline-start" />}
+            onClick={openCreateSettingDrawer}
+            items={splitMenuItems}
+            menuLabel="新建前台扩展"
+          />
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <Card>
@@ -717,10 +845,6 @@ export function CustomSettingsPanel({
                 {domain === "" ? LEGACY_DOMAIN_LABEL : domain}
               </h2>
 
-              {/*
-                空注册域这一组要说清楚它为什么是空的 —— 否则「未登记注册域」看起来像是
-                站主自己起的一个名字，而它其实是**旧版本没能记下注册域**留下的状态。
-              */}
               {domain === "" ? (
                 <p className="rounded-md border border-[#9e6a03]/40 bg-[#9e6a03]/5 px-3 py-2 text-xs leading-relaxed text-[#9e6a03] dark:border-[#d29922]/40 dark:bg-[#d29922]/10 dark:text-[#d29922]">
                   {LEGACY_DOMAIN_HINT}
@@ -741,7 +865,229 @@ export function CustomSettingsPanel({
           ))}
         </div>
       )}
+
+      {/* 普通自定义配置项抽屉（新建 / 编辑） */}
+      <SideDrawer
+        open={settingDrawerOpen}
+        onOpenChange={setSettingDrawerOpen}
+        title={
+          editingRowMeta ? editingRowMeta.key : "新建配置项"
+        }
+        description={
+          editingRowMeta
+            ? editorDescription(editingRowMeta)
+            : "值按所选类型解析后存入。键名由注册域与名称两段拼成。"
+        }
+        className="max-w-xl!"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={settingSaving}
+              onClick={() => setSettingDrawerOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              disabled={settingSaving}
+              onClick={() => void handleSaveSetting()}
+            >
+              {settingSaving ? (
+                <Loader2Icon className="animate-spin" data-icon="inline-start" />
+              ) : null}
+              {settingSaving
+                ? "保存中…"
+                : editingRowMeta
+                  ? "保存"
+                  : "添加配置项"}
+            </Button>
+          </>
+        }
+      >
+        <SettingFields
+          draft={settingDraft}
+          onChange={applyKnownOwnerDefault}
+          errors={settingErrors}
+          idPrefix={editingRowMeta ? "edit-setting" : "new-setting"}
+        />
+      </SideDrawer>
+
+      {/* 自定义 CSS / JavaScript 专用抽屉 */}
+      <SideDrawer
+        open={assetDrawer !== null}
+        onOpenChange={(open) => {
+          if (!open) setAssetDrawer(null);
+        }}
+        title={
+          assetDrawer?.originalKey
+            ? assetDrawer.originalKey
+            : assetDrawer?.kind === "js"
+              ? "新建自定义 JavaScript"
+              : "新建自定义 CSS"
+        }
+        description={
+          assetDrawer?.kind === "js"
+            ? "语法检查通过后将在前台内置脚本完成后自动载入，并更新资源缓存版本号。"
+            : "语法检查通过后将在前台内置样式完成后自动载入，并更新资源缓存版本号。"
+        }
+        className="max-w-2xl!"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={assetSaving}
+              onClick={() => setAssetDrawer(null)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              disabled={assetSaving}
+              onClick={() => void handleSaveAsset()}
+            >
+              {assetSaving ? (
+                <Loader2Icon className="animate-spin" data-icon="inline-start" />
+              ) : null}
+              {assetSaving ? "保存中…" : "保存并更新"}
+            </Button>
+          </>
+        }
+      >
+        {assetDrawer ? (
+          <div className="space-y-5">
+            {/* 顶部：后置键名 */}
+            <div className="space-y-2">
+              <Label htmlFor="custom-asset-suffix">自定义标题</Label>
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex h-(--form-control-height) shrink-0 items-center rounded-lg border border-input bg-muted/50 px-3 font-mono text-xs text-muted-foreground">
+                  {assetDrawer.kind === "css"
+                    ? CUSTOM_CSS_PREFIX
+                    : CUSTOM_JS_PREFIX}
+                </span>
+                <Input
+                  id="custom-asset-suffix"
+                  value={assetDrawer.suffix}
+                  onChange={(e) => {
+                    setAssetDrawer({ ...assetDrawer, suffix: e.target.value });
+                    if (assetSuffixError) setAssetSuffixError(null);
+                  }}
+                  placeholder={
+                    assetDrawer.kind === "css" ? "theme.override" : "analytics.init"
+                  }
+                  aria-invalid={Boolean(assetSuffixError)}
+                  className="font-mono text-sm"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                仅支持英文字母、数字、下划线（_）、连字符（-）和点（.）。
+              </p>
+              <FieldError message={assetSuffixError ?? undefined} />
+            </div>
+
+            {/* 中部：依赖（CSS）或引用（JS） */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <Label>
+                  {assetDrawer.kind === "css" ? "依赖" : "引用"}
+                </Label>
+                <AssetRelationInfo kind={assetDrawer.kind} />
+              </div>
+
+              <SearchableMultiSelect
+                options={assetDepOptions}
+                value={assetDrawer.deps}
+                onChange={(next) =>
+                  setAssetDrawer({ ...assetDrawer, deps: next })
+                }
+                placeholder={
+                  assetDepOptions.length === 0
+                    ? assetDrawer.kind === "css"
+                      ? "暂无其他自定义 CSS 可选"
+                      : "暂无其他自定义 JavaScript 可选"
+                    : assetDrawer.kind === "css"
+                      ? "选择前置依赖样式…"
+                      : "选择引用的前置脚本…"
+                }
+                searchPlaceholder={
+                  assetDrawer.kind === "css" ? "搜索自定义 CSS…" : "搜索自定义 JS…"
+                }
+                emptyText="无匹配项"
+                disabled={assetDepOptions.length === 0}
+              />
+            </div>
+
+            {/* 正文：带语法高亮的代码编辑器 */}
+            <div className="space-y-2">
+              <Label htmlFor="custom-asset-code">正文</Label>
+              <CodeField
+                id="custom-asset-code"
+                value={assetDrawer.code}
+                onChange={(next) =>
+                  setAssetDrawer({ ...assetDrawer, code: next })
+                }
+                language={assetDrawer.kind === "css" ? "css" : "javascript"}
+                label={assetDrawer.kind === "css" ? "自定义 CSS 代码" : "自定义 JavaScript 代码"}
+                placeholder={
+                  assetDrawer.kind === "css"
+                    ? "/* 在此编写自定义样式 */\n"
+                    : "// 在此编写自定义脚本\n"
+                }
+                rows={15}
+              />
+              <p className="text-xs text-muted-foreground">
+                语法存在错误时仍可保存草稿，但前台会自动跳过载入以保证站点可用。
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </SideDrawer>
     </div>
+  );
+}
+
+/** 依赖 / 引用字段旁的圆圈提示图标，悬停或点击展示说明气泡。 */
+function AssetRelationInfo({ kind }: { kind: "css" | "js" }) {
+  const [open, setOpen] = React.useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={kind === "css" ? "依赖说明" : "引用说明"}
+            onMouseEnter={() => setOpen(true)}
+            onMouseLeave={() => setOpen(false)}
+            className="inline-flex size-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <InfoIcon className="size-3.5" aria-hidden />
+          </button>
+        }
+      />
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        className="w-72 p-3 text-xs leading-relaxed text-muted-foreground"
+      >
+        {kind === "css" ? (
+          <p>
+            <strong className="font-medium text-foreground">前置依赖：</strong>
+            系统会先加载选中的样式表，再加载当前 CSS。如果其他自定义 CSS 已经依赖了当前项，对应选项会置灰不可选，避免形成循环依赖。
+          </p>
+        ) : (
+          <p>
+            <strong className="font-medium text-foreground">脚本引用：</strong>
+            选中其他自定义 JavaScript 后，系统会自动按引用顺序先行加载前置脚本。如果其他脚本已引用当前项，对应选项会置灰不可选。
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -763,9 +1109,16 @@ function SettingBlock({
   onDelete: () => void;
 }) {
   const type = valueTypeMeta(row.valueType);
+  const assetKind = customAssetKind(row.key);
+  const typeLabel =
+    assetKind === "css"
+      ? "自定义 CSS"
+      : assetKind === "js"
+        ? "自定义 JS"
+        : type.label;
 
   return (
-    <div className="flex items-stretch rounded-lg bg-card transition-colors hover:bg-muted/50">
+    <div className="flex items-stretch rounded-lg border border-border/60 bg-card transition-colors hover:bg-muted/40">
       <button
         type="button"
         onClick={onOpen}
@@ -773,18 +1126,9 @@ function SettingBlock({
       >
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            {/*
-              写**全键名**，不是域名之后那一半：不同注册域下完全可能有同名的项
-              （`com.icerya.theme` 与 `org.example.theme`），只显示后半段的话，
-              这两条在界面上长得一模一样。
-            */}
             <code className="truncate font-mono text-xs">{row.key}</code>
             <ExposureTag exposure={row.exposure} />
 
-            {/*
-              归属是一个**性质**，不是可以点的东西，所以画成文字而不是胶囊 ——
-              与旁边那排区分开，免得被读成一排可切换的筛选器。
-            */}
             {row.owner !== "custom" ? (
               <span className="text-[10px] text-muted-foreground">
                 {ownerLabel(row.owner)}
@@ -800,7 +1144,7 @@ function SettingBlock({
         </span>
 
         <span className="shrink-0 pt-0.5 text-[11px] text-muted-foreground">
-          {type.label}
+          {typeLabel}
         </span>
       </button>
 
@@ -1255,58 +1599,5 @@ function FieldError({ message }: { message?: string }) {
     <p className="text-xs text-destructive" role="alert">
       {message}
     </p>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* 编辑主体                                                                    */
-/* -------------------------------------------------------------------------- */
-
-type SettingEditorHandle = { submit: () => Promise<boolean> };
-
-/**
- * 弹窗里的编辑主体。
- *
- * 自己持有草稿，并把「提交」登记到父级给的 ref 上 —— 弹窗的主按钮在外面，只有这一条
- * 通道能把两边接起来。见 `openEditor` 里的说明。
- */
-function SettingEditor({
-  initial,
-  ref,
-}: {
-  initial: SettingDraft;
-  ref: React.RefObject<SettingEditorHandle | null>;
-}) {
-  const toast = useToast();
-
-  const [draft, setDraft] = React.useState(initial);
-  const [errors, setErrors] = React.useState<Record<string, string[]>>({});
-
-  const submit = React.useCallback(async () => {
-    const result = await saveCustomSettingAction(null, draftToFormData(draft));
-
-    if (result?.ok) {
-      toast.success("已保存", result.data.key);
-      return true;
-    }
-
-    if (result) {
-      setErrors(result.fieldErrors ?? {});
-      toast.error("保存失败", result.message);
-    }
-
-    return false;
-  }, [draft, toast]);
-
-  // 每次草稿变化都重新登记一次，外面按下去时用的就是最新那份。
-  React.useImperativeHandle(ref, () => ({ submit }), [submit]);
-
-  return (
-    <SettingFields
-      draft={draft}
-      onChange={setDraft}
-      errors={errors}
-      idPrefix="edit"
-    />
   );
 }

@@ -69,7 +69,7 @@ export function MobileHierarchyMenu({
             key={group.id}
             className={open ? "col-span-2" : undefined}
           >
-            <div className="flex h-full flex-col overflow-hidden rounded-xl bg-card">
+            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
               <Link
                 href={group.href}
                 className="flex flex-1 items-start gap-2.5 p-3 transition-colors hover:bg-muted/50"

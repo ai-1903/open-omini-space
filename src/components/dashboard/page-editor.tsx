@@ -983,7 +983,7 @@ export function PageEditor({
           由模板声明的表单。留在主内容区 —— 模板表单可能很长，而右栏只有 19rem。
         */}
         {forms.length > 0 ? (
-          <Card className="mt-4">
+          <Card className="mt-4 overflow-visible!">
             <CardHeader>
               <CardTitle>模板表单</CardTitle>
             </CardHeader>

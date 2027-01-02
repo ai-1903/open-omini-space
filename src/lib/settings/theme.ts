@@ -140,6 +140,7 @@ export type BrandPreset = {
  */
 export const BRAND_PRESETS: readonly BrandPreset[] = [
   { id: "neutral", label: "黑白", light: "#1c1c1e", dark: "#f2f2f7" },
+  { id: "omini-blue", label: "星海蓝", light: "#1e56db", dark: "#5684ff" },
   { id: "blue", label: "蓝", light: "#0066cc", dark: "#0071e3" },
   { id: "purple", label: "紫", light: "#953d96", dark: lighten("#953d96", 0.24) },
   { id: "pink", label: "粉", light: "#f74e9e", dark: lighten("#f74e9e", 0.16) },
@@ -149,6 +150,8 @@ export const BRAND_PRESETS: readonly BrandPreset[] = [
 ];
 
 export const NEUTRAL_PRESET = BRAND_PRESETS[0];
+/** OOBE 与新站默认品牌色：星海蓝（对应 oklch(0.4854 0.2042 264.24)）。 */
+export const DEFAULT_BRAND_PRESET = BRAND_PRESETS[1];
 
 /* -------------------------------------------------------------------------- */
 /* 色卡：七个预设 + 一个「彩虹」                                                 */
@@ -482,8 +485,8 @@ export function themeCss(input: ThemeInput): string {
 
 /** Fallback used when the settings cannot be read at all (e.g. no database). */
 export const DEFAULT_THEME: ThemeInput = {
-  brandLight: NEUTRAL_PRESET.light,
-  brandDark: NEUTRAL_PRESET.dark,
+  brandLight: DEFAULT_BRAND_PRESET.light,
+  brandDark: DEFAULT_BRAND_PRESET.dark,
   foregroundLight: "auto",
   foregroundDark: "auto",
   radius: "medium",

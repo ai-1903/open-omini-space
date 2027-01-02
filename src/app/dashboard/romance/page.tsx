@@ -123,7 +123,7 @@ export default async function RomanceOverviewPage() {
                     : Math.round((count / stats.total) * 100);
 
                 return (
-                  <div key={kind} className="rounded-xl bg-card p-4">
+                  <div key={kind} className="rounded-xl border border-border bg-card p-4">
                     <div className="flex items-center justify-between gap-2">
                       <dt className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Icon aria-hidden className="size-4" />
@@ -189,7 +189,7 @@ export default async function RomanceOverviewPage() {
           </section>
 
           {stats.genres.length === 0 ? null : (
-            <section aria-label="题材分布" className="rounded-xl bg-card p-4">
+            <section aria-label="题材分布" className="rounded-xl border border-border bg-card p-4">
               <h2 className="text-sm font-medium">题材分布</h2>
               <ul className="mt-3 space-y-2.5">
                 {stats.genres.slice(0, 10).map((genre) => (

@@ -136,17 +136,14 @@ export function resolveAppearanceFonts(values: Record<string, unknown>) {
     latinFont,
     headingFont: fontOr(values["appearance.headingFont"], latinFont),
     bodyFont: fontOr(values["appearance.bodyFont"], latinFont),
-    dashboardFont: fontOr(values["appearance.dashboardFont"], latinFont),
+    dashboardFont: fontOr(values["appearance.dashboardFont"], "inter"),
   };
 }
 
 /** 控制台使用设置工作副本，前台布局读取已发布值。 */
 export async function getDashboardFont(): Promise<LatinFont> {
-  const [dashboard, legacy] = await Promise.all([
-    getSetting("appearance.dashboardFont"),
-    getSetting("appearance.latinFont"),
-  ]);
-  return fontOr(dashboard?.value, fontOr(legacy?.value, DEFAULT_APPEARANCE.latinFont));
+  const dashboard = await getSetting("appearance.dashboardFont");
+  return fontOr(dashboard?.value, "inter");
 }
 
 /**

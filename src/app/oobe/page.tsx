@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Markdown } from "@/components/markdown";
 import { OobeWizard, type OobeWizardData } from "@/components/setup/oobe-wizard";
 import { requireEditor } from "@/lib/auth/guard";
+import { DEFAULT_BRAND_PRESET } from "@/lib/settings/theme";
 import { getDescriptor } from "@/lib/settings/registry";
 import { isIdentityBetaBannerEnabled } from "@/lib/identity/beta";
 import { isSystemKeyConfigured } from "@/lib/identity/system-key";
@@ -83,8 +84,8 @@ export default async function OobePage() {
     getCommittedSettingValue<string>("site.description", ""),
     getCommittedSettingValue<boolean>("seo.indexable", true),
     getCommittedSettingValue<string>("appearance.themeMode", "system"),
-    getCommittedSettingValue<string>("appearance.brandLight", "#1c1c1e"),
-    getCommittedSettingValue<string>("appearance.brandDark", "#f2f2f7"),
+    getCommittedSettingValue<string>("appearance.brandLight", DEFAULT_BRAND_PRESET.light),
+    getCommittedSettingValue<string>("appearance.brandDark", DEFAULT_BRAND_PRESET.dark),
     getCommittedSettingValue<boolean>("appearance.brandLinked", false),
     getCommittedSettingValue<unknown>("site.icons", {}),
     checkDatabase(),

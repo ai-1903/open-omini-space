@@ -772,7 +772,7 @@ function ModalDialog({
             </div>
 
             {showFooter ? (
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/60 px-6 py-4">
+              <div className="shrink-0 border-t border-border/75 bg-card/80 px-6 py-4 backdrop-blur-xl max-sm:grid max-sm:grid-cols-2 max-sm:gap-2.5 [&>button]:max-sm:w-full [&>button:only-child]:max-sm:col-span-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
                 {/* Cancel is the escape hatch `dismissable: false` removes —
                     see the option's comment. Use `onSecondary` for a "later". */}
                 {dismissable && variant !== "info" ? (

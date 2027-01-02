@@ -49,16 +49,9 @@ import { cn } from "@/lib/utils";
 
 export function IdentityNav({
   variant = "sidebar",
-  onBack,
 }: {
   variant?: "sidebar" | "bar";
-  /**
-   * 退回后台主菜单。
-   *
-   * **由外壳驱动，不是一次导航** —— 站主定的是「返回只换侧边栏，右侧主空间不重载」，
-   * 所以这里拿到的是一个回调，而不是一个地址。
-   */
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   const pathname = usePathname();
   const collapsed = useSidebarCollapsed();
@@ -67,20 +60,12 @@ export function IdentityNav({
   const openGroup = IDENTITY_NAV.find((group) => group.id === openGroupId);
   const sections = openGroup?.sections ?? [];
 
-  const back = (
-    <BackToDashboard
-      collapsed={collapsed && variant === "sidebar"}
-      onBack={onBack}
-    />
-  );
-
   /* ------------------------------- narrow bar ------------------------------ */
   if (variant === "bar") {
     return (
       <TooltipProvider>
         <nav className="space-y-2" aria-label={`${IDENTITY_NAME}导航`}>
           <div className="flex gap-1 overflow-x-auto">
-            {back}
             <HomeLink active={pathname === IDENTITY_HOME.href} />
             {IDENTITY_NAV.map((group) => (
               <GroupLink
@@ -128,10 +113,6 @@ export function IdentityNav({
         )}
         aria-label={`${IDENTITY_NAME}导航`}
       >
-        {back}
-
-        <div className="my-1 border-t border-border/60" />
-
         <HomeLink
           active={pathname === IDENTITY_HOME.href}
           collapsed={collapsed}

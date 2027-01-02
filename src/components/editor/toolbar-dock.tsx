@@ -1,274 +1,788 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { Dialog } from "@base-ui/react/dialog";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import {
+  BarChart3Icon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  FileJsonIcon,
+  KeyRoundIcon,
+  LockIcon,
+  UploadIcon,
+  XIcon,
+} from "lucide-react";
 import * as React from "react";
 
 import { EditorToolbar } from "@/components/editor/editor-toolbar";
-import { EASE, motionDurationMs } from "@/lib/motion";
+import { useOptionalToast } from "@/components/feedback/toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SideDrawer } from "@/components/ui/side-drawer";
+import { Switch } from "@/components/ui/switch";
+import {
+  decryptOmidoc,
+  encryptOmidoc,
+  extractExternalImageUrls,
+  generateOmidocSecretKey,
+  isEncryptedOmidoc,
+  OMIDOC_EXTENSION,
+  parseOmidoc,
+  replaceImageUrls,
+  serializeOmidoc,
+  type LexicalSerializedState,
+} from "@/lib/editor/omidoc";
+import { computeWordCountStats, type WordCountStats } from "@/lib/editor/word-count";
+import { exportMarkdownFile, importMarkdownFile } from "@/lib/lexical/transfer";
+import { cn } from "@/lib/utils";
+
+type RibbonTab = "home" | "insert" | "tools" | "efficiency";
+
+export type RibbonToolCategory = {
+  id: string;
+  label: string;
+  description?: string;
+  icon?: React.ReactNode;
+  badge?: string | number;
+  content: React.ReactNode;
+};
 
 /**
- * 工具栏的停靠条：没吸住时是**无框的一条**，吸附到顶栏之下后**长出**悬浮的表面。
+ * 编辑器 V2.0 · WPS 风格顶部通栏固定 Ribbon 工具栏。
  *
- * ══════════════════════════════════════════════════════════════════════════
- *  为什么不是「一直是悬浮胶囊」
- * ══════════════════════════════════════════════════════════════════════════
- * 悬浮外观的全部意义在于**它与页面内容脱开了**。可页面刚打开、工具栏还在正文
- * 上方的时候，它并没有脱开 —— 那时候它就是页面的一部分，套一个胶囊框只是在
- * 没有悬浮关系的场合演一遍悬浮。
- *
- * 所以表面只在真的吸住之后才出现。这同时也是「它现在是不是浮着的」这条信息
- * 的载体：作者不用去看滚动条，看工具栏有没有长出框就知道了。
- *
- * ══════════════════════════════════════════════════════════════════════════
- *  ⚠️ 位置必须避开后台顶栏
- * ══════════════════════════════════════════════════════════════════════════
- * 后台顶栏是 `sticky top-0 z-40`，高 3.5rem（开发模式带横幅时 6rem）。工具栏
- * 原先写的是 `top-3` —— 那个位置**整个躲在顶栏底下**，z-index 又低（20 < 40），
- * 于是吸附之后被顶栏盖住，看起来像凭空消失。
- *
- * 正确的位置是「顶栏高度 + 一道缝」。顶栏高度由后台外壳以
- * `--dashboard-header-h` 公布（侧边栏也在用它让位），这里直接吃那个变量 ——
- * 开发模式横幅把顶栏撑高时，工具栏跟着一起下移，不用改两处。
- *
- * ══════════════════════════════════════════════════════════════════════════
- *  ⚠️ 量高度时不要 parseFloat 那个变量
- * ══════════════════════════════════════════════════════════════════════════
- * `--dashboard-header-h` 的值是 `3.5rem` / `6rem` —— **rem，不是 px**。
- * `parseFloat("3.5rem")` 得到 3.5，当成像素用就是「顶栏只有 3.5 像素高」，
- * 而判据会因此几乎立刻成立、工具栏在还没吸住的时候就长出框来。
- *
- * 所以让浏览器自己算：造一个同高的隐藏元素量 `offsetHeight`。单位是什么都无所谓。
+ * - 顶部通栏固定（不再悬浮跳动），含「开始」「插入」「工具（按类别独立抽屉）」「效率」入口；
+ * - 顶行右侧放置主操作按钮（如发布 / 更新），左侧显示字数统计；
+ * - 工具条严格单行排布，桌面端超出时左右显示平滑滚动箭头，移动端原生横向滑动。
  */
+export function EditorToolbarDock({
+  toolCategories,
+  primaryAction,
+}: {
+  toolCategories?: readonly RibbonToolCategory[];
+  primaryAction?: React.ReactNode;
+} = {}) {
+  const [editor] = useLexicalComposerContext();
+  const toast = useOptionalToast();
 
-/** 悬浮时离顶栏留的缝。 */
-const STICKY_GAP = 24;
+  const hasTools = Boolean(toolCategories && toolCategories.length > 0);
+  const [tab, setTab] = React.useState<RibbonTab>("home");
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [activeToolId, setActiveToolId] = React.useState<string | null>(null);
+  const activeTool = React.useMemo(
+    () => (activeToolId && toolCategories ? toolCategories.find((item) => item.id === activeToolId) ?? null : null),
+    [activeToolId, toolCategories],
+  );
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = React.useState(false);
+  const [canScrollRight, setCanScrollRight] = React.useState(false);
 
-/**
- * 悬浮位置的**硬下限**。
- *
- * ⚠️ 它不是「另一档余量」，是**兜底**。上面的 `STICKY_GAP` 是加在顶栏高度上的，
- * 而顶栏高度来自 `--dashboard-header-h` —— 那个变量万一在某个渲染路径上取不到，
- * 它会回落到 `3.5rem`（56px），于是工具栏落在一个「以为顶栏只有 56px」的位置上。
- *
- * 顶栏本身占掉的高度不该少于 60px，所以这里写死一条线：无论上面算出什么，
- * 悬浮位置都不高于 60px。取不到变量时工具栏是**偏低**而不是钻进顶栏里 ——
- * 偏低只是难看，钻进去是坏掉。
- */
-const MIN_TOP = 60;
+  // Word count stats
+  const [wordStats, setWordStats] = React.useState<WordCountStats>(() =>
+    computeWordCountStats(""),
+  );
 
-/**
- * 悬浮位置（CSS 表达式）。
- *
- * ⚠️ 它与下面 effect 里那个 `Math.max(measured + STICKY_GAP, MIN_TOP)` 是
- * **同一个数的两份表达** —— 一份给 CSS、一份给 `IntersectionObserver` 当
- * rootMargin。两边必须从同一批常量来，否则判据会在工具栏真正吸住之前或之后才
- * 成立，形变与吸附错开一瞬。
- */
-const STICKY_TOP = `max(calc(var(--dashboard-header-h, 3.5rem) + ${STICKY_GAP}px), ${MIN_TOP}px)`;
+  // Export .omidoc modal state
+  const [exportOpen, setExportOpen] = React.useState(false);
+  const [exportEncrypted, setExportEncrypted] = React.useState(false);
+  const [exportUsername, setExportUsername] = React.useState("");
+  const [exportSecretKey, setExportSecretKey] = React.useState("");
+  const [exporting, setExporting] = React.useState(false);
 
-/**
- * 形变的时长。取**最慢那一档**。
- *
- * ⚠️ 这个值不与滚动速度挂钩，是刻意的。吸住 / 弹开是**离散**的两个状态，
- * 中间没有滚动量可以映射 —— 如果时长跟滚动速度走，快速滚动时形变会被压到
- * 一两帧里，作者只看到工具栏「闪」了一下，那正是这条动画要避免的。
- *
- * 固定取最慢一档，无论滚多快都一定看得完整。500ms 对一条工具栏来说偏慢，
- * 但它发生在一个**状态切换**上而不是每次滚动上，所以不会烦人；真嫌慢就换成
- * `--duration-slow`（300ms），别去写死毫秒数。
- */
-const MORPH_S = motionDurationMs("--duration-slower", 500) / 1000;
+  // Import encrypted .omidoc modal state
+  const [pendingEncryptedRaw, setPendingEncryptedRaw] = React.useState<string | null>(null);
+  const [importUsername, setImportUsername] = React.useState("");
+  const [importSecretKey, setImportSecretKey] = React.useState("");
+  const [decrypting, setDecrypting] = React.useState(false);
 
-/** 表面四周撑开的距离。它同时是「缩 / 展」的那段位移。 */
-const PAD_INLINE = 12;
-const PAD_BLOCK = 8;
+  // Localize external images modal state
+  const [pendingImportDoc, setPendingImportDoc] = React.useState<{
+    content: LexicalSerializedState;
+    externalUrls: string[];
+  } | null>(null);
+  const [localizing, setLocalizing] = React.useState(false);
 
-/**
- * 形变的进度值，由 motion 写在这个元素上，子元素继承。
- *
- * 用**一个 0→1 的进度**驱动整套形变，而不是逐条属性各写一个 animate：
- * 背景、圆角、内边距、模糊都从它算出来，改一处时机就等于改了全部，
- * 不会出现「框已经出来了，圆角还在长」这种错拍。
- *
- * 走 CSS 自定义属性还有一层理由：颜色得留在 token 上（`var(--border)` 这些），
- * 而 motion 的 `ease` 收的是数值、颜色它也没法从 `var()` 里插值。把进度交给
- * motion、把颜色交给 CSS 的 `calc` / 继承，两边各管自己擅长的那半。
- *
- * ⚠️ 「motion 能不能动画化一个自定义属性」这件事是**查过源码**的，不是想当然。
- * 三个环节（motion-dom 13.2.0）：
- *
- *   1. `render/html/utils/build-styles.mjs` 把 `--` 开头的键单独收进 `vars`；
- *   2. `render/html/utils/render.mjs` 用 `elementStyle.setProperty(key, vars[key])`
- *      写出去，注释原话是「They can only be assigned using `setProperty`」；
- *   3. 起始值由 `HTMLVisualElement.readValue` 从 `getComputedStyle()` 读，读不到
- *      时 `|| 0` 回落成**数字**，而 `animation/utils/is-animatable.mjs` 对数字
- *      返回 true —— 于是 0 → 1 是一次合法的数值插值。
- *
- * 这个项目里没有第二处这么用（查过），所以把它记下来：将来要是 motion 大版本
- * 变了行为，这里是最先要复验的地方。
- */
-const MORPH_VAR = "--toolbar-morph";
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-export function EditorToolbarDock() {
-  const reduceMotion = useReducedMotion();
-
-  const stickyRef = React.useRef<HTMLDivElement | null>(null);
-  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
-
-  const [stuck, setStuck] = React.useState(false);
-  /** 顶栏高度 + 缝。`null` = 还没量出来。 */
-  const [stickyTop, setStickyTop] = React.useState<number | null>(null);
-
-  /*
-    ── 量顶栏高度 ────────────────────────────────────────────────────────
-    量出来的像素值有两个用途：给 IntersectionObserver 当 rootMargin，以及
-    和 CSS 里那个 `calc(...)` 对齐。两处必须**是同一个数**，否则判据会在工具栏
-    真正吸住之前或之后才成立，形变与吸附错开一瞬。
-  */
-  React.useEffect(() => {
-    /*
-      ⚠️ 宿主取**吸顶元素的父元素**，不是它自己。
-
-      探针要量的 `--dashboard-header-h` 由后台外壳以行内样式公布，所以它必须落在
-      外壳里面才继承得到。而父元素就在外壳里 —— 见下面那条「不能有包裹层」的说明，
-      这一层父子关系恰好是现成的。
-    */
-    const host = stickyRef.current?.parentElement;
-
-    if (!host) return;
-
-    const probe = document.createElement("div");
-
-    probe.style.cssText =
-      "position:absolute;left:-9999px;top:0;height:var(--dashboard-header-h, 3.5rem)";
-    host.appendChild(probe);
-
-    const measured = probe.offsetHeight;
-
-    probe.remove();
-
-    setStickyTop(Math.max(measured + STICKY_GAP, MIN_TOP));
+  const updateScrollArrows = React.useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
   }, []);
 
-  /*
-    ── 判「吸住了没有」 ──────────────────────────────────────────────────
-    用 IntersectionObserver 而不是监听 scroll：后者每一帧都要读一次位置，
-    而这里要的只是**一条线有没有被越过** —— 那正是观察者擅长的事，且不占用
-    滚动线程。
-
-    做法是在工具栏前面放一个 1px 高的哨兵。`rootMargin` 把视口顶边往下推到
-    吸住的那条线上：哨兵一旦越过它，工具栏就正好开始吸住。
-  */
   React.useEffect(() => {
-    const sentinel = sentinelRef.current;
+    updateScrollArrows();
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateScrollArrows) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", updateScrollArrows, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateScrollArrows);
+    };
+  }, [tab, updateScrollArrows]);
 
-    if (!sentinel || stickyTop === null) return;
+  const refreshWordCount = React.useCallback(() => {
+    const json = editor.getEditorState().toJSON();
+    setWordStats(computeWordCountStats(json));
+  }, [editor]);
 
-    const observer = new IntersectionObserver(
-      ([entry]) => setStuck(!entry.isIntersecting),
-      { rootMargin: `-${stickyTop}px 0px 0px 0px`, threshold: 0 },
-    );
+  React.useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) refreshWordCount();
+    });
+    const unregister = editor.registerUpdateListener(() => {
+      refreshWordCount();
+    });
+    return () => {
+      active = false;
+      unregister();
+    };
+  }, [editor, refreshWordCount]);
 
-    observer.observe(sentinel);
+  const scrollStrip = (delta: number) => {
+    scrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  };
 
-    return () => observer.disconnect();
-  }, [stickyTop]);
+  function applyLexicalContent(content: LexicalSerializedState) {
+    const serialized = JSON.stringify(content);
+    queueMicrotask(() => {
+      editor.setEditorState(editor.parseEditorState(serialized));
+      editor.focus();
+    });
+  }
+
+  async function handleExportOmidoc() {
+    if (exporting) return;
+    const rawContent = editor.getEditorState().toJSON() as unknown as LexicalSerializedState;
+    setExporting(true);
+    try {
+      let output: string;
+      if (exportEncrypted) {
+        if (!exportUsername.trim() || !exportSecretKey.trim()) {
+          toast?.error("请填写加密凭据", "加密导出需要填写导出站管理员用户名与密钥。");
+          return;
+        }
+        output = await encryptOmidoc(
+          { content: rawContent },
+          { adminUsername: exportUsername.trim(), secretKey: exportSecretKey.trim() },
+        );
+      } else {
+        output = serializeOmidoc({ content: rawContent });
+      }
+
+      const blob = new Blob([output], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `document${OMIDOC_EXTENSION}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportOpen(false);
+      toast?.success(exportEncrypted ? "已加密导出 .omidoc" : "已导出 .omidoc");
+    } catch (error) {
+      toast?.error("导出失败", error instanceof Error ? error.message : "未知错误");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function handleParsedOmidoc(content: LexicalSerializedState) {
+    const externalUrls = extractExternalImageUrls(content);
+    if (externalUrls.length > 0) {
+      setPendingImportDoc({ content, externalUrls });
+      return;
+    }
+    applyLexicalContent(content);
+    toast?.success("已导入 .omidoc 文档");
+  }
+
+  async function handleOmidocFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      if (isEncryptedOmidoc(text)) {
+        setPendingEncryptedRaw(text);
+        setImportUsername("");
+        setImportSecretKey("");
+        return;
+      }
+
+      const parsed = parseOmidoc(text);
+      if (!parsed.ok) {
+        toast?.error("无法解析 .omidoc 文件", parsed.message);
+        return;
+      }
+      handleParsedOmidoc(parsed.document.content);
+    } catch {
+      toast?.error("读取文件失败", "请确认文件完整可读。");
+    }
+  }
+
+  async function handleDecryptImport() {
+    if (!pendingEncryptedRaw || decrypting) return;
+    if (!importUsername.trim() || !importSecretKey.trim()) {
+      toast?.error("请输入完整凭据", "需要输入导出站管理员用户名与密钥。");
+      return;
+    }
+    setDecrypting(true);
+    try {
+      const res = await decryptOmidoc(pendingEncryptedRaw, {
+        adminUsername: importUsername.trim(),
+        secretKey: importSecretKey.trim(),
+      });
+      if (!res.ok) {
+        toast?.error("解密失败", res.message);
+        return;
+      }
+      setPendingEncryptedRaw(null);
+      handleParsedOmidoc(res.document.content);
+    } finally {
+      setDecrypting(false);
+    }
+  }
+
+  async function handleLocalizeAndImport(shouldLocalize: boolean) {
+    if (!pendingImportDoc || localizing) return;
+    if (!shouldLocalize) {
+      applyLexicalContent(pendingImportDoc.content);
+      setPendingImportDoc(null);
+      toast?.success("已导入 .omidoc 文档（保留原外链）");
+      return;
+    }
+
+    setLocalizing(true);
+    try {
+      const response = await fetch("/api/editor/omidoc/localize-images", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ urls: pendingImportDoc.externalUrls.slice(0, 20) }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        data?: {
+          results?: Array<{ url: string; ok: boolean; mediaUrl?: string }>;
+          succeeded?: number;
+          failed?: number;
+        };
+        error?: { message?: string };
+      } | null;
+
+      if (!response.ok || !payload?.ok || !payload.data?.results) {
+        toast?.error(
+          "图片本地化失败",
+          payload?.error?.message ?? "将保留原始外链完成导入。",
+        );
+        applyLexicalContent(pendingImportDoc.content);
+        setPendingImportDoc(null);
+        return;
+      }
+
+      const mapping: Record<string, string> = {};
+      for (const item of payload.data.results) {
+        if (item.ok && item.mediaUrl) {
+          mapping[item.url] = item.mediaUrl;
+        }
+      }
+      const rewritten = replaceImageUrls(pendingImportDoc.content, mapping);
+      applyLexicalContent(rewritten);
+      setPendingImportDoc(null);
+
+      const okCount = payload.data.succeeded ?? Object.keys(mapping).length;
+      const failCount = payload.data.failed ?? 0;
+      if (failCount > 0) {
+        toast?.info(
+          "已导入 .omidoc 文档",
+          `成功缓存 ${okCount} 张图片，${failCount} 张拉取失败已保留原链接。`,
+        );
+      } else {
+        toast?.success("已导入 .omidoc 文档", `已将 ${okCount} 张外部图片缓存至本地媒体库。`);
+      }
+    } finally {
+      setLocalizing(false);
+    }
+  }
 
   return (
-    /*
-      ══════════════════════════════════════════════════════════════════════
-      ⚠️ 这里**不能有包裹层** —— 哨兵与吸顶元素必须是同一个父元素的直接子元素
-      ══════════════════════════════════════════════════════════════════════
-      `position: sticky` 的元素只能在它的**包含块**（最近的块级祖先，也就是父元素）
-      范围内偏移。
-
-      先前这里裹了一层 `<div ref={hostRef}>` 用来量顶栏高度，于是吸顶元素的父元素
-      变成了那层薄壳 —— 它的高度**恰好只等于工具栏自己**。包含块没有余量，元素就
-      没有任何可偏移的空间，于是它**完全不吸顶**，跟着父元素一起滚出页面。
-
-      这个错法看起来像「sticky 没生效」，而根因是「它生效了但没有地方可去」——
-      两者的排查方向完全不同。所以量高度改成借吸顶元素**现成的父元素**当宿主
-      （见上面那个 effect），不再为它造一层。
-    */
     <>
-      {/*
-        ⚠️ `-mb-px` 把哨兵那 1px 的高度抵掉。
-
-        零高度的元素能不能触发 IntersectionObserver 是浏览器实现细节（边界上
-        的空矩形），不如给它 1px 实在。但那样工具栏就被往下推了 1 像素 ——
-        负外边距把它拉回来，净占位是 0。
-      */}
-      <div ref={sentinelRef} aria-hidden className="-mb-px h-px w-full" />
-
-      <motion.div
-        ref={stickyRef}
-        className="sticky z-20 mb-3 flex justify-center"
-        style={{ top: STICKY_TOP }}
-        initial={false}
-        animate={{ [MORPH_VAR]: stuck ? 1 : 0 }}
-        transition={{
-          duration: reduceMotion ? 0 : MORPH_S,
-          ease: EASE.standard,
-        }}
+      <div
+        data-editor-ribbon=""
+        className="sticky top-[var(--dashboard-header-h,3.5rem)] z-20 -mx-4 mb-5 border-y border-border/70 bg-card/95 backdrop-blur-md sm:-mx-6"
       >
-        <div
-          className="relative flex flex-wrap items-center justify-center gap-1"
-          /*
-            内边距从 0 长到某个值 —— 表面是**撑开**的，不是「本来就那么大、
-            只是变了个色」。这是「缩」那一下的全部来源。
-          */
-          style={{
-            paddingInline: `calc(var(${MORPH_VAR}, 0) * ${PAD_INLINE}px)`,
-            paddingBlock: `calc(var(${MORPH_VAR}, 0) * ${PAD_BLOCK}px)`,
-          }}
-        >
-          {/*
-            ── 表面层 ────────────────────────────────────────────────────
-            单独一层，而不是把边框底色加在容器上。
+        {/* 顶行：桌面端 WPS 居中标签栏；移动端为「除主按钮安全区外整行可点」的无框下拉菜单 */}
+        <div className="flex h-12 items-center justify-between gap-2 border-b border-border/50 px-3 sm:gap-3 sm:px-6">
+          <span className="hidden min-w-36 text-xs tabular-nums text-muted-foreground sm:inline">
+            {wordStats.totalWords.toLocaleString("zh-CN")} 字 · 约 {wordStats.readingMinutes} 分钟
+          </span>
 
-            理由有两个：容器要留给 `EditorToolbar` 自己排版（它是 flex-wrap 的
-            一条，容器的 padding 归形变用）；而**圆角从 0 长到 `--radius-2xl`**
-            这件事只能落在一层干净的元素上 —— 加在容器上时，圆角是容器自己的，
-            它的子元素（那些按钮）会跟着被裁。
+          {/* 移动端无框下拉入口：占据主按钮安全区以外的整行 */}
+          <div className="flex min-w-0 flex-1 items-center sm:hidden">
+            <Popover open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <PopoverTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="切换编辑器功能区"
+                    className="flex h-12 w-full items-center gap-1.5 px-1 text-left text-[15px] font-semibold text-foreground outline-none"
+                  >
+                    <span>
+                      {tab === "home"
+                        ? "开始"
+                        : tab === "insert"
+                          ? "插入"
+                          : tab === "tools"
+                            ? "工具"
+                            : "效率"}
+                    </span>
+                    <ChevronDownIcon
+                      className={cn(
+                        "size-4 text-muted-foreground transition-transform duration-150",
+                        mobileMenuOpen && "rotate-180",
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+                }
+              />
+              <PopoverContent align="start" className="w-44 p-1.5">
+                {(
+                  [
+                    ["home", "开始"],
+                    ["insert", "插入"],
+                    ...(hasTools ? ([["tools", "工具"]] as const) : []),
+                    ["efficiency", "效率"],
+                  ] as ReadonlyArray<readonly [RibbonTab, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setTab(id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors",
+                      tab === id
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-foreground hover:bg-muted",
+                    )}
+                  >
+                    <span>{label}</span>
+                    {tab === id ? <CheckIcon className="size-4" aria-hidden /> : null}
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
+          </div>
 
-            圆角走 `--radius-2xl`，跟着「设置 - 外观 - 高级显示效果」的圆角档位变。
+          {/* 桌面端居中 4 标签 */}
+          <div className="hidden items-stretch gap-1 sm:flex" role="tablist" aria-label="编辑器功能区">
+            {(
+              [
+                ["home", "开始"],
+                ["insert", "插入"],
+                ...(hasTools ? ([["tools", "工具"]] as const) : []),
+                ["efficiency", "效率"],
+              ] as ReadonlyArray<readonly [RibbonTab, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setTab(id)}
+                className={cn(
+                  "relative inline-flex h-12 items-center px-3.5 text-[13.5px] font-medium transition-colors",
+                  tab === id
+                    ? "font-semibold text-primary after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-            ⚠️ 模糊写成 `blur(calc(...))` 而不是挂一个 `backdrop-blur-md` 类：
-            类名给的是恒定模糊，而透明度为 0 的元素在某些浏览器里**仍然会应用
-            背景模糊**（backdrop-filter 与 opacity 的合成顺序是规范里的灰色地带）。
-            写成随进度算的长度就没有这个不确定性 —— 没吸住时模糊确实是 0。
-
-            ⚠️⚠️ 下面那层工具栏**必须**是定位元素（`relative z-10`）。
-
-            这是这套做法最容易踩的一脚，而且症状与原因隔得很远：**吸住之后整个工具栏
-            的按钮全不见了**。
-
-            因为表面层是 `absolute` —— 一个**定位**元素。CSS 的绘制顺序里，定位元素
-            （第 8 步）**晚于**普通流内容（第 4 / 7 步）绘制，与它们在文档里的先后
-            无关。所以这层 95% 不透明的底会**盖在按钮上面**。
-
-            没吸住时它的 `opacity` 是 0，什么都看不出来；一旦吸住、进度到 1，那块底
-            就严严实实把它们遮住了 —— 于是现象是「切成悬浮样式的那一刻按钮消失」。
-
-            给工具栏那一层加上定位之后，两个都是定位元素、`z-index` 又不同，绘制顺序
-            回到文档顺序：写在后面的画在上面。
-          */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 border border-border bg-card/95 shadow-md"
-            style={{
-              opacity: `var(${MORPH_VAR}, 0)`,
-              borderRadius: `calc(var(--radius-2xl) * var(${MORPH_VAR}, 0))`,
-              backdropFilter: `blur(calc(var(${MORPH_VAR}, 0) * 12px))`,
-              WebkitBackdropFilter: `blur(calc(var(${MORPH_VAR}, 0) * 12px))`,
-            }}
-          />
-
-          <div className="relative z-10">
-            <EditorToolbar />
+          <div className="flex shrink-0 items-center justify-end gap-2 sm:min-w-36">
+            {primaryAction ?? null}
           </div>
         </div>
-      </motion.div>
+
+        {/* 下行：桌面端白底胶囊单行工具条，移动端取消圆角内框直接贴行展示 */}
+        <div className="px-2 py-1 sm:bg-muted/25 sm:px-5 sm:py-2">
+          <div className="relative flex h-10 items-center px-0.5 sm:rounded-xl sm:border sm:border-border/80 sm:bg-card sm:px-1.5 sm:shadow-[0_1px_2px_oklch(0_0_0/4%)] dark:sm:shadow-none">
+          {canScrollLeft ? (
+            <button
+              type="button"
+              aria-label="向左滚动工具栏"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => scrollStrip(-220)}
+              className="hidden size-7 shrink-0 place-items-center rounded-md border border-border/70 bg-card text-muted-foreground shadow-xs hover:text-foreground md:grid"
+            >
+              <ChevronLeftIcon className="size-4" aria-hidden />
+            </button>
+          ) : null}
+
+          <div
+            ref={scrollRef}
+            onScroll={updateScrollArrows}
+            className="flex min-w-0 flex-1 items-center overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <div className="mx-auto flex w-max items-center">
+            {tab === "tools" && toolCategories ? (
+              <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+                {toolCategories.map((cat) => {
+                  const isOpen = activeToolId === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveToolId(cat.id)}
+                      className={cn(
+                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
+                        isOpen
+                          ? "bg-primary/12 text-primary"
+                          : "text-foreground/85 hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {cat.icon ? (
+                        <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5">
+                          {cat.icon}
+                        </span>
+                      ) : null}
+                      <span>{cat.label}</span>
+                      {cat.badge !== undefined && cat.badge !== "" ? (
+                        <span className="rounded-full bg-muted px-1.5 py-0.2 text-[10px] tabular-nums text-muted-foreground">
+                          {cat.badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : tab === "efficiency" ? (
+              <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                >
+                  <DownloadIcon className="size-3.5" aria-hidden />
+                  导入 .omidoc
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportOpen(true)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                >
+                  <UploadIcon className="size-3.5" aria-hidden />
+                  导出 .omidoc
+                </button>
+
+                <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+
+                <button
+                  type="button"
+                  onClick={() => importMarkdownFile(editor)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted"
+                >
+                  <DownloadIcon className="size-3.5 text-muted-foreground" aria-hidden />
+                  导入 Markdown
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportMarkdownFile(editor, "document.md")}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted"
+                >
+                  <UploadIcon className="size-3.5 text-muted-foreground" aria-hidden />
+                  导出 Markdown
+                </button>
+
+                <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <button
+                        type="button"
+                        onClick={refreshWordCount}
+                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted"
+                      >
+                        <BarChart3Icon className="size-3.5 text-muted-foreground" aria-hidden />
+                        <span>字数统计 · {wordStats.totalWords.toLocaleString("zh-CN")}</span>
+                      </button>
+                    }
+                  />
+                  <PopoverContent align="start" className="w-80 p-3.5">
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <span className="text-sm font-semibold">字数统计详情</span>
+                      <span className="text-xs text-muted-foreground">
+                        预计阅读 {wordStats.readingMinutes} 分钟
+                      </span>
+                    </div>
+                    <dl className="divide-y divide-border/50 rounded-lg border border-border/70 text-xs">
+                      {[
+                        ["总字数（中文按字 + 英文按词）", wordStats.totalWords],
+                        ["中文字符（CJK 汉字）", wordStats.cjkChars],
+                        ["英文单词（按词计）", wordStats.latinWords],
+                        ["数字组数", wordStats.numberGroups],
+                        ["标点符号", wordStats.punctuationCount],
+                        ["字符数（不含空格）", wordStats.charsNoSpaces],
+                        ["字符数（含空格）", wordStats.charsWithSpaces],
+                        ["UTF-8 字节数", `${wordStats.utf8Bytes.toLocaleString("zh-CN")} B`],
+                        ["非空段落数", wordStats.paragraphs],
+                      ].map(([k, v]) => (
+                        <div key={String(k)} className="flex items-center justify-between px-3 py-1.5">
+                          <dt className="text-muted-foreground">{k}</dt>
+                          <dd className="font-semibold tabular-nums">
+                            {typeof v === "number" ? v.toLocaleString("zh-CN") : v}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            ) : (
+              <EditorToolbar mode={tab === "insert" ? "insert" : "home"} />
+            )}
+            </div>
+          </div>
+
+          {canScrollRight ? (
+            <button
+              type="button"
+              aria-label="向右滚动工具栏"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => scrollStrip(220)}
+              className="hidden size-7 shrink-0 place-items-center rounded-md border border-border/70 bg-card text-muted-foreground shadow-xs hover:text-foreground md:grid"
+            >
+              <ChevronRightIcon className="size-4" aria-hidden />
+            </button>
+          ) : null}
+          </div>
+        </div>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".omidoc,application/json"
+        className="hidden"
+        onChange={(e) => void handleOmidocFileSelected(e)}
+      />
+
+      {/* 分类工具抽屉：每次仅展示所点击的一个类别，keepMounted 保住各面板草稿与 commitRef */}
+      {hasTools ? (
+        <SideDrawer
+          open={activeTool !== null}
+          onOpenChange={(next) => {
+            if (!next) setActiveToolId(null);
+          }}
+          title={activeTool?.label ?? ""}
+          description={activeTool?.description}
+          keepMounted
+          className="max-w-md"
+        >
+          {toolCategories?.map((cat) => (
+            <div
+              key={cat.id}
+              className={activeToolId === cat.id ? "space-y-4" : "hidden"}
+            >
+              {cat.content}
+            </div>
+          ))}
+        </SideDrawer>
+      ) : null}
+
+      {/* 导出 .omidoc 弹窗（支持可选加密导出） */}
+      <Dialog.Root open={exportOpen} onOpenChange={setExportOpen}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[110] bg-black/45 backdrop-blur-[2px]" />
+          <Dialog.Popup className="fixed top-1/2 left-1/2 z-[111] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl">
+            <div className="flex items-center justify-between pb-3">
+              <Dialog.Title className="flex items-center gap-2 text-base font-semibold">
+                <FileJsonIcon className="size-4 text-primary" aria-hidden />
+                导出 .omidoc 文档
+              </Dialog.Title>
+              <Dialog.Close aria-label="关闭" className="rounded-full p-1 text-muted-foreground hover:bg-muted">
+                <XIcon className="size-4" aria-hidden />
+              </Dialog.Close>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              原样保存完整 Lexical JSON 与全部扩展块。开启加密导出后，使用 PBKDF2-SHA256 + AES-256-GCM 保护，导入时需核验管理员用户名与密钥。
+            </p>
+
+            <div className="mt-4 space-y-4">
+              <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/25 px-3.5 py-3">
+                <div>
+                  <p className="text-sm font-medium">启用加密导出</p>
+                  <p className="text-xs text-muted-foreground">绑定导出站管理员用户名与密钥</p>
+                </div>
+                <Switch checked={exportEncrypted} onCheckedChange={setExportEncrypted} />
+              </div>
+
+              {exportEncrypted ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="omidoc-export-user">导出站管理员用户名</Label>
+                    <Input
+                      id="omidoc-export-user"
+                      value={exportUsername}
+                      onChange={(e) => setExportUsername(e.target.value)}
+                      placeholder="例如 admin"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="omidoc-export-key">加密密钥</Label>
+                      <button
+                        type="button"
+                        onClick={() => setExportSecretKey(generateOmidocSecretKey())}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        <KeyRoundIcon className="size-3" aria-hidden />
+                        随机生成
+                      </button>
+                    </div>
+                    <Input
+                      id="omidoc-export-key"
+                      value={exportSecretKey}
+                      onChange={(e) => setExportSecretKey(e.target.value)}
+                      placeholder="输入或随机生成导出密钥"
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setExportOpen(false)}>
+                  取消
+                </Button>
+                <Button type="button" disabled={exporting} onClick={() => void handleExportOmidoc()}>
+                  {exporting ? "导出中…" : exportEncrypted ? "加密并导出" : "导出 .omidoc"}
+                </Button>
+              </div>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 导入加密 .omidoc 解密弹窗 */}
+      <Dialog.Root
+        open={pendingEncryptedRaw !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingEncryptedRaw(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[110] bg-black/45 backdrop-blur-[2px]" />
+          <Dialog.Popup className="fixed top-1/2 left-1/2 z-[111] w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl">
+            <div className="flex items-center justify-between pb-3">
+              <Dialog.Title className="flex items-center gap-2 text-base font-semibold">
+                <LockIcon className="size-4 text-primary" aria-hidden />
+                解密并导入 .omidoc
+              </Dialog.Title>
+              <Dialog.Close aria-label="关闭" className="rounded-full p-1 text-muted-foreground hover:bg-muted">
+                <XIcon className="size-4" aria-hidden />
+              </Dialog.Close>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              该文档已加密，请输入导出站的管理员用户名和导出密钥以验证并导入。
+            </p>
+            <div className="mt-4 space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="omidoc-import-user">导出站管理员用户名</Label>
+                <Input
+                  id="omidoc-import-user"
+                  value={importUsername}
+                  onChange={(e) => setImportUsername(e.target.value)}
+                  placeholder="管理员用户名"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="omidoc-import-key">导出密钥</Label>
+                <Input
+                  id="omidoc-import-key"
+                  type="password"
+                  value={importSecretKey}
+                  onChange={(e) => setImportSecretKey(e.target.value)}
+                  placeholder="输入密钥"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setPendingEncryptedRaw(null)}>
+                  取消
+                </Button>
+                <Button type="button" disabled={decrypting} onClick={() => void handleDecryptImport()}>
+                  {decrypting ? "解密中…" : "解密并继续"}
+                </Button>
+              </div>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* 导入 .omidoc 外链图片本地化询问弹窗 */}
+      <Dialog.Root
+        open={pendingImportDoc !== null}
+        onOpenChange={(open) => {
+          if (!open && !localizing) setPendingImportDoc(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[110] bg-black/45 backdrop-blur-[2px]" />
+          <Dialog.Popup className="fixed top-1/2 left-1/2 z-[111] w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-foreground shadow-2xl">
+            <div className="flex items-center justify-between pb-3">
+              <Dialog.Title className="text-base font-semibold">
+                检测到 {pendingImportDoc?.externalUrls.length ?? 0} 张外部图片
+              </Dialog.Title>
+              <Dialog.Close aria-label="关闭" className="rounded-full p-1 text-muted-foreground hover:bg-muted">
+                <XIcon className="size-4" aria-hidden />
+              </Dialog.Close>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              是否由服务器拉取并缓存到本站媒体库，并自动替换文档中的外链地址？
+            </p>
+            <ul className="mt-3 max-h-40 divide-y divide-border/50 overflow-y-auto rounded-lg border border-border/70 text-xs">
+              {pendingImportDoc?.externalUrls.map((url) => (
+                <li key={url} className="truncate px-3 py-2 font-mono text-muted-foreground">
+                  {url}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={localizing}
+                onClick={() => void handleLocalizeAndImport(false)}
+              >
+                保持原外链导入
+              </Button>
+              <Button
+                type="button"
+                disabled={localizing}
+                onClick={() => void handleLocalizeAndImport(true)}
+              >
+                {localizing ? "正在缓存图片…" : "缓存到本地并导入"}
+              </Button>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   );
 }

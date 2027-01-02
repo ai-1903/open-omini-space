@@ -13,6 +13,13 @@ import { Button } from "@/components/ui/button";
 import { ColorField } from "@/components/ui/color-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   deleteLinkerLinksAction,
@@ -320,6 +327,7 @@ export function LinkerLinksTable({
       empty="还没有链接。新建一条，或者等前台提交申请。"
       createLabel="新建链接"
       createTitle="新建链接"
+      formPresentation="drawer"
       editTitle={(link) => `编辑「${link.name}」`}
       createForm={(context) => (
         <LinkEditorForm
@@ -485,19 +493,31 @@ function LinkEditorForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="linker-link-category">分类</Label>
-          <select
-            id="linker-link-category"
-            value={draft.categoryId}
-            onChange={(event) => patch({ categoryId: event.target.value })}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+          <Select
+            value={draft.categoryId || "__none__"}
+            items={[
+              { value: "__none__", label: "未分类" },
+              ...categories.map((category) => ({
+                value: category.id,
+                label: category.name,
+              })),
+            ]}
+            onValueChange={(next) =>
+              patch({ categoryId: !next || next === "__none__" ? "" : next })
+            }
           >
-            <option value="">未分类</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="linker-link-category" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">未分类</SelectItem>
+              {categories.map((category) => (
+                <SelectItem key={category.id} value={category.id}>
+                  {category.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -537,11 +557,11 @@ function LinkEditorForm({
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={saving}>
+      <div className="pt-2 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2.5 [&>button]:max-sm:w-full sm:flex sm:items-center sm:gap-2">
+        <Button type="submit" disabled={saving}>
           {saving ? "保存中…" : "保存"}
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           取消
         </Button>
       </div>

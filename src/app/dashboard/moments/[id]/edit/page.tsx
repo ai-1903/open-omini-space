@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { MomentEditor } from "@/components/dashboard/moment-editor";
 import { redirectToLogin, requireEditor } from "@/lib/auth/guard";
 import { getMomentById } from "@/lib/services/moments";
+import { getProfile } from "@/lib/site-settings";
 
 /**
  * 编辑一条瞬息。
@@ -33,10 +34,15 @@ export default async function EditMomentPage(
   if (!auth.ok) redirectToLogin();
 
   const { id } = await props.params;
-  const moment = await getMomentById(id);
+  const [moment, profile] = await Promise.all([getMomentById(id), getProfile()]);
 
   // 不存在与「不是 uuid」都落到这里 —— `getMomentById` 对两者一律返回 null。
   if (!moment) notFound();
 
-  return <MomentEditor moment={moment} />;
+  return (
+    <MomentEditor
+      moment={moment}
+      author={{ name: profile.name, avatar: profile.avatar }}
+    />
+  );
 }

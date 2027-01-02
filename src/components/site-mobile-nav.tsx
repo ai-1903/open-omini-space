@@ -10,6 +10,9 @@ import { FloatingLayerProvider } from "@/components/ui/floating-layer";
 import { Button } from "@/components/ui/button";
 import type { NavLink } from "@/lib/settings/chrome";
 
+/** 移动端全屏菜单开关事件，供 SiteNavBehavior 在展开期间将页头固定在最顶层。 */
+export const MOBILE_NAV_EVENT = "icerya:mobile-nav-open";
+
 /**
  * 小屏上的一级菜单栏：点开之后由顶栏向下铺满屏。
  *
@@ -76,31 +79,60 @@ export function SiteMobileNav({
     的问题（该正是导航高度写死常量要避开的）。窗口尺寸变化时再量一次 —— 横幅折成
     两行、或从横屏转回来，页头高度会变。
   */
-  const [panelTop, setPanelTop] = React.useState(0);
+  const [panelTop, setPanelTop] = React.useState(56);
 
   const measureHeaderBottom = React.useCallback((): number => {
     const header = document.querySelector<HTMLElement>("[data-nav-mode]");
-    const bottom = header?.getBoundingClientRect().bottom ?? 0;
+    if (!header) return 56;
+    const rect = header.getBoundingClientRect();
+    // 优先取页头在视口内的下沿；若页头正处于过渡中，退回自身高度，避免归零导致顶栏与列表重叠。
+    const bottom = rect.bottom > 0 ? rect.bottom : rect.height;
+    return Math.max(56, Math.round(bottom));
+  }, []);
 
-    // 页头被 auto-hide 移走时 bottom 是个负数，夹到 0；否则面板会从屏幕外开始。
-    return Math.max(0, Math.round(bottom));
+  const setMobileNavState = React.useCallback((nextOpen: boolean) => {
+    if (typeof document !== "undefined") {
+      if (nextOpen) {
+        document.documentElement.dataset.mobileNavOpen = "true";
+      } else {
+        delete document.documentElement.dataset.mobileNavOpen;
+      }
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<boolean>(MOBILE_NAV_EVENT, { detail: nextOpen }),
+      );
+    }
   }, []);
 
   const toggle = React.useCallback(() => {
     setOpen((value) => {
-      if (!value) setPanelTop(measureHeaderBottom());
-      return !value;
+      const next = !value;
+      setMobileNavState(next);
+      if (next) setPanelTop(measureHeaderBottom());
+      return next;
     });
-  }, [measureHeaderBottom]);
+  }, [measureHeaderBottom, setMobileNavState]);
 
   React.useEffect(() => {
+    setMobileNavState(open);
     if (!open) return;
 
+    const rafId = window.requestAnimationFrame(() => {
+      setPanelTop(measureHeaderBottom());
+    });
     const onResize = () => setPanelTop(measureHeaderBottom());
 
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [open, measureHeaderBottom]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open, measureHeaderBottom, setMobileNavState]);
+
+  React.useEffect(() => {
+    return () => setMobileNavState(false);
+  }, [setMobileNavState]);
 
   /*
     滚动锁。页面的滚动盒子是根元素（html），不是 body：只把 body 写成 hidden，
@@ -199,8 +231,8 @@ export function SiteMobileNav({
                       duration: reduceMotion ? 0.15 : 0.2,
                       ease: [0.2, 0, 0, 1],
                     }}
-                    style={{ top: panelTop }}
-              className="fixed inset-x-0 top-[var(--site-header-h,3.5rem)] bottom-0 z-[105] flex flex-col bg-background outline-none md:hidden"
+                    style={{ paddingTop: panelTop }}
+                    className="fixed inset-0 z-[105] flex flex-col bg-background outline-none md:hidden"
                   >
                     <nav className="flex flex-col overflow-y-auto overscroll-contain px-4">
                       {items.map((link, index) => (

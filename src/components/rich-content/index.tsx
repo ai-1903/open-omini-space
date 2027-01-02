@@ -80,12 +80,18 @@ const READ_ONLY_EDITOR = {
 const VIEWS: Views = {
   "download-card": (node) => {
     const card = { ...node };
+    const fileKey = typeof card.key === "string" ? card.key : undefined;
     delete card.key;
     delete card.type;
     delete card.version;
     delete card.children;
 
-    return <DownloadCardView {...(card as unknown as Parameters<typeof DownloadCardView>[0])} />;
+    return (
+      <DownloadCardView
+        {...(card as unknown as Parameters<typeof DownloadCardView>[0])}
+        fileKey={fileKey}
+      />
+    );
   },
 
   gallery: (node) => <GalleryView images={node.images} layout={node.layout} />,

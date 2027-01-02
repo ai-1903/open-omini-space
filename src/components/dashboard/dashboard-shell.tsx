@@ -26,6 +26,7 @@ import { DashboardSearch } from "@/components/dashboard/dashboard-search";
 import { IdentityNav } from "@/components/dashboard/identity-nav";
 import { MobilePageChrome } from "@/components/dashboard/mobile-page-chrome";
 import { MobilePageTransition } from "@/components/dashboard/mobile-page";
+import { StoreNav, StoreCount } from "./store-nav";
 import { SettingsNav } from "@/components/dashboard/settings-nav";
 import {
   SidebarNav,
@@ -49,27 +50,15 @@ import {
 } from "@/hooks/use-sidebar-collapsed";
 import { AppFrame } from "@/components/dashboard/app-frame";
 import { appForPathname } from "@/lib/app-shell";
+import { IDENTITY_NAME } from "@/lib/brand";
 import type { DashboardNotice } from "@/lib/dashboard-notice-match";
-import {
-  sidebarLevelFor,
-  type NavNode,
-  type SidebarLevel,
-} from "@/lib/nav";
+import { sidebarLevelFor, type NavNode, type SidebarLevel } from "@/lib/nav";
 import { EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-/**
- * 仪表盘外壳：通栏顶栏 + 其下的侧边栏。
- *
- * 客户端组件，因为侧边栏宽度与右侧工具栏状态都要跟随 localStorage。
- * 权限检查留在服务端 —— 见 `app/dashboard/layout.tsx`。
- *
- * 两个折叠开关各管一摊，别搞混：
- *   - 左侧常驻菜单  → 开关在侧边栏**底部**，与它折叠的对象在一起
- *   - 编辑器的右侧悬浮工具栏 → 开关在**顶栏**（主题切换右侧），因为工具栏本身
- *     是浮在正文之上的，把开关也塞进去会随它一起被藏掉
- */
+/* 客户端外壳负责导航、栏宽和页面转场。 */
 export function DashboardShell({
+  hasAppManager = false,
   siteTitle,
   devMode,
   nav,
@@ -78,20 +67,11 @@ export function DashboardShell({
   activationBanner,
   children,
 }: {
+  hasAppManager?: boolean;
   siteTitle: string;
-  /**
-   * 处于开发模式时的登记信息，不在时是 null。
-   *
-   * 由服务端的 `/dashboard/layout.tsx` 读好递下来 —— 判据是快照在不在（见
-   * `services/dev-mode.ts`），而那需要查库。
-   */
+  /* 开发模式登记信息由服务端提供。 */
   devMode: { changed: number; createdBy: string | null } | null;
-  /**
-   * 侧边栏要渲染的导航树，**已按设置过滤过**（`services/nav.ts`）。
-   *
-   * 由布局层读好递下来，而不是在这个组件里读 `NAV`：过滤要读库，而这是客户端组件。
-   * 递下来的是一串已经定下来的地址，这一层不判断任何条件。
-   */
+  /* 服务端按设置过滤后的导航树。 */
   nav: readonly NavNode[];
   /**
    * 待办提醒标记，按标记名索引。
@@ -108,13 +88,7 @@ export function DashboardShell({
    * `data-console-tint`，样式侧（`globals.css`）据此撤除页面色相与卡片散射。
    */
   tintApplies: boolean;
-  /**
-   * 未激活的提示，贴在整个顶栏的最上面。
-   *
-   * 由服务端的 `/dashboard/layout.tsx` 建好递下来（要不要显示得读库才知道），
-   * 而落点在此处 —— 顶栏是 `sticky top-0`，放进来的东西天然常驻。递 `null`
-   * 表示不显示。
-   */
+  /* 未激活提示固定在顶栏。 */
   activationBanner: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -132,9 +106,15 @@ export function DashboardShell({
     三条分开写，因为尾部形状不同：文章不带尾巴，随笔以 /edit 结尾，页面是
     /pages/<id> 与 /pages/new。
   */
-  const hasEditorToolbar =
+  const isBookChapterEditor =
+    /^\/dashboard\/books\/[^/]+\/chapters\/(?:new|[^/]+\/edit)$/.test(pathname);
+  const isArticleOrEssayEditor =
     /^\/dashboard\/editor\/[^/]+$/.test(pathname) ||
-    /^\/dashboard\/essays\/[^/]+\/edit$/.test(pathname) ||
+    /^\/dashboard\/essays\/(?:new|[^/]+\/edit)$/.test(pathname);
+
+  const hasEditorToolbar =
+    isArticleOrEssayEditor ||
+    isBookChapterEditor ||
     /^\/dashboard\/pages\/(?:new|[^/]+)$/.test(pathname);
 
   /*
@@ -159,22 +139,7 @@ export function DashboardShell({
       : SIDEBAR_WIDTH.expanded
     : "0rem";
 
-  /*
-    ── 侧边栏显示哪一层，与主空间分开判定 ──────────────────────────────────
-    进设置 / 身份中心会把整条侧边栏换掉。从前「换成了哪一条」是从 pathname 前缀直接
-    派生的，于是「返回」只能是一个指向 /dashboard 的链接：一次真实导航，右侧主空间
-    跟着重载。
-
-    站主要的不是这样。「返回」是**退回上一层级的侧边栏**，用户没有期待主空间跟着变，
-    所以它不该重载。而既然它不产生导航，pathname 就不会变 —— 这一层真相只能由客户端
-    状态持有；`sidebarLevelFor(pathname)` 给的是**默认值**，不是最终答案。
-
-    下面那两行让它**退化成跟随 URL**：任何一次真实导航（点链接、前进后退、手改地址）
-    都会把 override 清掉。没有它，「返回」之后再深链回设置，侧边栏会永远停在主菜单上。
-
-    在渲染期 setState 是 React 那条「props 变了就调整 state」的官方写法，不多出一帧；
-    换成 useEffect 的话会先按旧的 override 渲染一次，看起来是闪一下。
-  */
+  /* 侧栏返回操作保留正文。路径变化时同步清除覆盖值，避免旧层闪现。 */
   const [levelOverride, setLevelOverride] = React.useState<SidebarLevel | null>(
     null,
   );
@@ -193,29 +158,13 @@ export function DashboardShell({
     setHasNavigated(true);
   }
 
+  const [updateCount, setUpdateCount] = React.useState(0);
   const level = levelOverride ?? sidebarLevelFor(pathname);
 
-  /*
-    当前在哪一个 App 的地址空间里 —— **由地址查注册表，不由侧边栏层级推导**。
-
-    ⚠️ 这是这一轮改动的核心：App **不再是侧边栏的一层**，它的导航渲染在自己的主空间
-    里（见 `app-frame.tsx`）。所以这两件事从此没有关系，各查各的 —— 从 URL 推导层级
-    的那个函数不再知道 App 是什么。
-
-    ⚠️ **这里没有「是 Linker 吗」这类判断，将来也不该有。** 全部 App 都由同一份
-    注册表驱动 —— 加一个 App 只改 `lib/app-shell.ts`。
-
-    不在任何一片地址空间里时是 `null`，主空间原样渲染（绝大多数后台页面都走这一支）。
-  */
+  /* 应用主空间由注册表独立匹配，不依赖侧栏层级。 */
   const activeApp = appForPathname(pathname);
 
-  /**
-   * 侧边栏的「返回」：退回上一层级的侧边栏。
-   *
-   * 它**不导航**，这正是这条需求的关键 —— 点下去地址不变、主空间不重载，只有左边
-   * 这一列退回去。所以它是 button 而不是 Link：一个不产生导航的控件不该长得像链接，
-   * 也不该出现在右键「在新标签页打开」里。
-   */
+  /* 仅切换侧栏，不触发页面导航。 */
   const backToMain = () => setLevelOverride("main");
 
   /*
@@ -247,13 +196,7 @@ export function DashboardShell({
     [reduceMotion],
   );
 
-  /*
-    侧边栏要从顶栏下方开始，而顶栏在开发模式下会高一截。
-
-    这个高度只写一次、由两处读（侧边栏的 `top` 与 `height`），所以它必须是一个变量
-    而不是两个写死的 `14`。写死的话，横幅出现时侧边栏会被它压住一截 —— 那是一个只在
-    开发模式下才出现、而开发模式恰恰是最常被打开的位置重合 bug。
-  */
+  /* 顶栏高度随横幅和移动导航变化，侧栏须同步偏移。 */
   /*
     顶栏高度的初值。真实高度由下面的 ResizeObserver 量出来覆盖。
 
@@ -314,13 +257,12 @@ export function DashboardShell({
         relative 供 popLayout 使用：退场层被绝对定位，需要定位祖先固定原位。
         overflow-hidden 让横向位移不出侧边栏边界。Tooltip 走 Portal，不受裁剪。
       */
-      className="relative overflow-hidden"
+      className={cn(
+        "relative overflow-hidden",
+        level === "store" && "flex flex-1",
+      )}
     >
-      <AnimatePresence
-        initial={false}
-        mode="popLayout"
-        custom={levelDirection}
-      >
+      <AnimatePresence initial={false} mode="popLayout" custom={levelDirection}>
         <motion.div
           key={level}
           custom={levelDirection}
@@ -334,7 +276,13 @@ export function DashboardShell({
             侧边栏派发。设置系统与身份中心各自替换为独立一套，其余一律为主侧边栏
             导航树，包括位于 App 地址空间时。
           */}
-          {level === "identity" ? (
+          {level === "store" ? (
+            <StoreNav
+              collapsed={collapsed}
+              count={updateCount}
+              paired={hasAppManager}
+            />
+          ) : level === "identity" ? (
             <IdentityNav variant={variant} onBack={backToMain} />
           ) : level === "settings" ? (
             <SettingsNav
@@ -362,7 +310,11 @@ export function DashboardShell({
     <div
       data-surface="console"
       data-console-tint={tintApplies ? "on" : "off"}
-      className="min-h-dvh bg-background"
+      /*
+        后台浅色模式回归纯白画布（bg-card），深色模式走深炭黑（dark:bg-background），
+        告别原先整体发灰的沉闷感。
+      */
+      className="min-h-dvh bg-card dark:bg-background"
       style={
         {
           "--dashboard-header-h": headerHeight,
@@ -387,10 +339,10 @@ export function DashboardShell({
           顶栏内层铺满全宽，与下方「侧栏 + 主内容」的左沿对齐。
           顶栏边框仍画满视口宽度，页宽限位留给右侧主内容。
         */}
-        <div className="flex h-14 w-full items-center gap-3 px-4 sm:px-6">
+        <div className="flex min-h-14 w-full flex-wrap items-center gap-x-3 px-4 sm:px-6">
           <Link
             href="/dashboard"
-            className="flex items-center gap-2 text-sm font-medium tracking-tight"
+            className="flex h-14 min-w-0 max-w-[40%] items-center gap-2 text-sm font-medium tracking-tight lg:max-w-[22%]"
           >
             {/*
               站徽。此前这里是 CSS 画的一个方块（`bg-foreground` 底套 `bg-background`
@@ -406,6 +358,33 @@ export function DashboardShell({
             </span>
           </Link>
 
+          <nav
+            aria-label="工作区"
+            className="order-last flex h-10 w-full items-stretch gap-6 text-sm lg:order-none lg:h-14 lg:w-auto lg:before:my-auto lg:before:h-5 lg:before:border-l"
+          >
+            {(
+              [
+                ["main", "控制台", "/dashboard"],
+                ["store", "应用商店", "/dashboard/store"],
+                ["identity", IDENTITY_NAME, "/dashboard/identity"],
+                ["settings", "设置", "/dashboard/settings"],
+              ] as const
+            ).map(([id, label, href]) =>
+              id === "store" && !hasAppManager ? null : (
+                <Link
+                  key={id}
+                  href={href}
+                  onClick={() => setLevelOverride(null)}
+                  aria-current={
+                    sidebarLevelFor(pathname) === id ? "page" : undefined
+                  }
+                  className="grid place-items-center whitespace-nowrap border-b-2 border-transparent text-muted-foreground hover:text-foreground aria-[current=page]:border-current aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                >
+                  {label}
+                </Link>
+              ),
+            )}
+          </nav>
           <div className="ml-auto flex items-center gap-1">
             {/*
               搜索入口在「访问站点」左侧：桌面为输入框，窄屏收成图标。窄屏点开后
@@ -452,86 +431,95 @@ export function DashboardShell({
       <div className="flex w-full">
         {/* ── 侧边栏 ───────────────────────────────────────────────────── */}
         <aside
-          style={{ width: isDesktop ? sidebarTrack : undefined }}
+          style={isDesktop ? { width: sidebarTrack } : undefined}
           className={cn(
-            "sticky top-[var(--dashboard-header-h)] z-30 hidden h-[calc(100dvh-var(--dashboard-header-h))] shrink-0 border-r border-border/60 bg-sidebar lg:block",
-            "transition-[width] duration-(--duration-slow) ease-standard",
+            "sticky top-[var(--dashboard-header-h)] z-30 hidden h-[calc(100dvh-var(--dashboard-header-h))] shrink-0 border-r border-border/70 bg-sidebar lg:block lg:w-[15rem]",
+            isDesktop && "transition-[width] duration-(--duration-slow) ease-standard",
           )}
         >
-          <div className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain p-3">
+          <div className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain px-2.5 py-2.5">
             {renderNav("sidebar")}
 
-            {/* 折叠开关贴着它折叠的对象，收起后也不会跑掉。 */}
-            <div className="mt-auto hidden pt-4 lg:block">
+            <div
+              className={cn(
+                "mt-auto hidden pt-3 lg:flex",
+                collapsed ? "justify-center" : "justify-start",
+              )}
+            >
               <SidebarCollapseButton collapsed={collapsed} />
             </div>
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1">
-          {/*
-            ⚠️ 移动端不再渲染横向导航条。窄屏改成 Web App 形态：
-            `/dashboard` 是两列模块宫格，功能页由页面内的移动页头（返回 +
-            四组内的全宽分段切换器）承担层级，不再横向拥挤滚动。
-          */}
+        <div className="min-w-0 flex-1 bg-card dark:bg-background">
+          {level === "store" && (
+            <div className="lg:hidden">
+              <StoreNav mobile count={updateCount} paired={hasAppManager} />
+            </div>
+          )}
 
-          <main className="min-w-0 overflow-x-clip px-4 py-6 sm:px-6 sm:py-8">
-            {/*
+          <StoreCount.Provider value={setUpdateCount}>
+            <main className="min-w-0 overflow-x-clip px-4 py-6 sm:px-6 sm:py-8">
+              {/*
               主内容的页宽限位严格放在 `<main>` 内部：
               常规页 `max-w-7xl mx-auto`，概览页自身收窄到 `max-w-6xl`，
               编辑器页例外，正文与右侧工具栏需要完整视口宽度。
             */}
-            <div
-              className={cn(
-                "mx-auto w-full",
-                unboundedWidth ? undefined : "max-w-7xl",
-              )}
-            >
-              <MobilePageChrome nav={nav} />
+              <div
+                className={cn(
+                  "mx-auto w-full",
+                  unboundedWidth || level === "store" ? undefined : "max-w-7xl",
+                )}
+              >
+                {level !== "store" && <MobilePageChrome nav={nav} />}
 
-              {(() => {
-                /*
+                {(() => {
+                  /*
                   位于 App 地址空间时，主空间外套一层 AppFrame，把 App 导航作为嵌套列
                   画在内容左侧。主侧边栏照旧。
 
                   主内容进场动画包在 AppFrame 内部：只有右侧页面淡入，App 导航列不随
                   每次导航淡出。进入 App 时的横向淡入由 AppNav 自身处理。
                 */
-                const content =
-                  activeApp && !activeApp.selfFramed ? (
-                    <AppNavEnterContext.Provider value={hasNavigated}>
-                      <AppFrame app={activeApp}>
-                        <MainContentEnter
-                          key={pathname}
-                          play={hasNavigated && isDesktop}
-                        >
-                          {children}
-                        </MainContentEnter>
-                      </AppFrame>
-                    </AppNavEnterContext.Provider>
-                  ) : (
-                    <MainContentEnter
-                      key={pathname}
-                      play={hasNavigated && isDesktop}
-                    >
-                      {children}
-                    </MainContentEnter>
-                  );
+                  const content =
+                    activeApp && !activeApp.selfFramed ? (
+                      <AppNavEnterContext.Provider value={hasNavigated}>
+                        <AppFrame app={activeApp}>
+                          <MainContentEnter
+                            key={pathname}
+                            play={hasNavigated && isDesktop}
+                          >
+                            {children}
+                          </MainContentEnter>
+                        </AppFrame>
+                      </AppNavEnterContext.Provider>
+                    ) : (
+                      <MainContentEnter
+                        key={pathname}
+                        play={hasNavigated && isDesktop}
+                      >
+                        {children}
+                      </MainContentEnter>
+                    );
 
-                /*
+                  /*
                   移动端统一转场：只在 shell 装载一次，页面与嵌套 layout 不再各写一份。
                   页头（MobilePageChrome）位于转场层外，不参与滑动。
                 */
-                return isDesktop ? (
-                  content
-                ) : (
-                  <MobilePageTransition pathname={pathname}>
-                    {content}
-                  </MobilePageTransition>
-                );
-              })()}
-            </div>
-          </main>
+                  return isDesktop ? (
+                    content
+                  ) : (
+                    <MobilePageTransition
+                      pathname={pathname}
+                      surfaceClassName="bg-card dark:bg-background"
+                    >
+                      {content}
+                    </MobilePageTransition>
+                  );
+                })()}
+              </div>
+            </main>
+          </StoreCount.Provider>
         </div>
       </div>
     </div>
@@ -599,18 +587,7 @@ function sidebarLevelDepth(level: SidebarLevel): number {
   return level === "main" ? 0 : 1;
 }
 
-/**
- * 开发模式横幅。
- *
- * ── 为什么它必须常驻 ────────────────────────────────────────────────────
- * 开发模式最危险的地方不是它做了什么，而是**它开着的时候看不出来**：后台长得和平时
- * 一模一样，但改的东西只有自己看得到。一个会随页面滚走的提示等于没有提示，所以这条
- * 横幅在顶栏里，页面上滚下滚它都在。
- *
- * ── 语气 ────────────────────────────────────────────────────────────────
- * 说事实、不说注意事项：当前处于什么状态、改动影响谁、有多少项待应用。三句都是站主
- * 此刻需要知道的，而「记得应用」这种话不必写 —— 旁边就是那个按钮。
- */
+/* 开发模式影响站点行为，提示常驻顶栏。 */
 function DevModeBanner({
   devMode,
 }: {
@@ -624,9 +601,7 @@ function DevModeBanner({
         开发模式已启用。改动仅对管理员生效，访客仍是已发布的版本。
       </span>
 
-      <span className="shrink-0 tabular-nums">
-        {devMode.changed} 项待应用
-      </span>
+      <span className="shrink-0 tabular-nums">{devMode.changed} 项待应用</span>
 
       <Link
         href="/dashboard/settings/developer/maintenance"
@@ -638,43 +613,29 @@ function DevModeBanner({
   );
 }
 
-/**
- * 侧边栏底部的折叠按钮。
- *
- * 一直可见：侧边栏收起后它仍在原位（只是变成图标），所以永远点得到。
- */
+/* 折叠后保留展开入口。 */
 function SidebarCollapseButton({ collapsed }: { collapsed: boolean }) {
   return (
     <Button
       type="button"
       variant="ghost"
-      size="sm"
+      size="icon-xs"
       onClick={toggleSidebar}
       aria-expanded={!collapsed}
       aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
-      className={cn(
-        "w-full text-muted-foreground",
-        collapsed ? "justify-center px-0" : "justify-start",
-      )}
+      title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+      className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
     >
       {collapsed ? (
-        <PanelLeftOpenIcon className="size-4" />
+        <PanelLeftOpenIcon className="size-3.5" />
       ) : (
-        <>
-          <PanelLeftCloseIcon className="size-4" />
-          收起
-        </>
+        <PanelLeftCloseIcon className="size-3.5" />
       )}
     </Button>
   );
 }
 
-/**
- * 退出后台登录。
- *
- * 只销毁 admin 会话，前台的登录状态不受影响 —— 两枚 Cookie 分开正是为了
- * 这个：在后台点退出不该把自己从前台也踢出去。
- */
+/* 退出仅销毁管理员会话。 */
 function AdminLogoutButton() {
   const toast = useToast();
   const [busy, setBusy] = React.useState(false);
@@ -703,56 +664,8 @@ function AdminLogoutButton() {
   );
 }
 
-/**
- * 顶栏中控制编辑器右侧工具栏的开关。
- *
- * `visible` 变化时用宽度 + 透明度 + 缩放一起过渡，而不是在 `hidden`/`block`
- * 之间硬切 —— 后者没有动画，视觉上是「突然蹦出来」。图标本身再做一次旋转 +
- * 交叉淡入，比直接替换更连贯。
- */
-function EditorToolbarToggle({ visible }: { visible: boolean }) {
-  const open = useEditorToolbar();
-
-  return (
-    <div
-      className={cn(
-        "overflow-hidden transition-all duration-(--duration-slow) ease-standard",
-        visible
-          ? "ml-0.5 w-8 scale-100 opacity-100"
-          : "pointer-events-none ml-0 w-0 scale-90 opacity-0",
-      )}
-      // 不可见时移出无障碍树，避免屏幕阅读器读到一个够不着的按钮。
-      aria-hidden={!visible}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        onClick={toggleEditorToolbar}
-        aria-expanded={open}
-        aria-label={open ? "收起文章设置面板" : "展开文章设置面板"}
-        tabIndex={visible ? 0 : -1}
-        title="文章设置面板"
-      >
-        <span className="relative size-4">
-          <PanelRightCloseIcon
-            className={cn(
-              "absolute inset-0 size-4 transition-all duration-(--duration-slow) ease-standard",
-              open
-                ? "rotate-0 scale-100 opacity-100"
-                : "rotate-90 scale-75 opacity-0",
-            )}
-          />
-          <PanelRightOpenIcon
-            className={cn(
-              "absolute inset-0 size-4 transition-all duration-(--duration-slow) ease-standard",
-              open
-                ? "-rotate-90 scale-75 opacity-0"
-                : "rotate-0 scale-100 opacity-100",
-            )}
-          />
-        </span>
-      </Button>
-    </div>
-  );
+/* 编辑器侧边属性栏已整合至顶部 Ribbon「工具」分类抽屉，顶栏不再显示旧侧栏开关。 */
+function EditorToolbarToggle({ visible: _visible }: { visible: boolean }) {
+  void _visible;
+  return null;
 }

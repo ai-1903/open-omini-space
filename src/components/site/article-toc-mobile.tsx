@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 
 import {
@@ -8,6 +9,7 @@ import {
   useArticleTocState,
   type TocItem,
 } from "@/lib/article-headings";
+import { EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -65,29 +67,78 @@ function padIndex(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+function useMobileTocInComments(): boolean {
+  const [inComments, setInComments] = React.useState(false);
+
+  React.useEffect(() => {
+    let rafId = 0;
+
+    const evaluate = () => {
+      rafId = 0;
+      const commentsEl = document.getElementById("comments");
+      if (!commentsEl) {
+        setInComments(false);
+        return;
+      }
+      const rect = commentsEl.getBoundingClientRect();
+      setInComments(rect.top <= window.innerHeight * 0.45);
+    };
+
+    const schedule = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(evaluate);
+    };
+
+    evaluate();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, []);
+
+  return inComments;
+}
+
 export function ArticleTocMobile() {
   const { items, activeId, progress } = useArticleTocState({
     contentSelector: CONTENT_SELECTOR,
     levels: MOBILE_LEVELS,
   });
+  const inComments = useMobileTocInComments();
+  const reduceMotion = useReducedMotion() ?? false;
 
   const sections = React.useMemo(() => buildSections(items), [items]);
+  const visible = progress > 0 && sections.length > 0 && !inComments;
 
   /*
-    进入正文之后才出现，回到页头区域收起。进度为 0 表示正文首行尚未越过阅读线，
-    此时读者仍在标题、元信息与封面所在的屏内。
+    进入正文之后才出现，回到页头或滚入评论区时渐变收起。
   */
-  if (progress <= 0 || sections.length === 0) return null;
-
-  return <MobileTocBar sections={sections} activeId={activeId} />;
+  return (
+    <AnimatePresence>
+      {visible ? (
+        <MobileTocBar
+          key="mobile-toc-bar"
+          sections={sections}
+          activeId={activeId}
+          reduceMotion={reduceMotion}
+        />
+      ) : null}
+    </AnimatePresence>
+  );
 }
 
 function MobileTocBar({
   sections,
   activeId,
+  reduceMotion,
 }: {
   sections: readonly Section[];
   activeId: string | null;
+  reduceMotion: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(
@@ -162,9 +213,16 @@ function MobileTocBar({
   };
 
   return (
-    <nav
+    <motion.nav
       ref={rootRef}
       aria-label="文章小节"
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+      transition={{
+        duration: reduceMotion ? 0.15 : 0.22,
+        ease: EASE.standard,
+      }}
       className="fixed inset-x-0 z-30 md:hidden"
       style={{
         top: "calc(var(--activation-banner-h,0px) + var(--subnav-h,0px))",
@@ -294,6 +352,6 @@ function MobileTocBar({
           </ul>
         </div>
       ) : null}
-    </nav>
+    </motion.nav>
   );
 }

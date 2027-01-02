@@ -534,57 +534,71 @@ table[data-variant] {
    拿来做语法高亮是一种复用 —— 但它们的色相与业界常见的代码配色本来就同源
    （这一套的基准就是 GitHub 的提示配色），所以读起来不会别扭。
 */
+/* 语法高亮走 globals.css 中的 `--syntax-*` 变量（Xcode 明暗语义色板），
+   与 hljs / 后台代码输入框共享同一套变量，便于未来接入预设方案或用户 JSON 覆盖。 */
 .token.comment,
 .token.prolog,
 .token.doctype,
 .token.cdata {
-  color: var(--muted-foreground);
+  color: var(--syntax-comment);
   font-style: italic;
 }
 
-/* 关键字与标签：代码里「结构」那一层，用最重的颜色。 */
 .token.keyword,
 .token.tag,
 .token.boolean,
 .token.important {
-  color: var(--caution);
+  color: var(--syntax-keyword);
 }
 
-/* 字符串与属性值：字面量，用蓝色 —— 它与关键字是两类不同的东西，
-   读者扫一眼就该分开。 */
 .token.string,
 .token.attr-value,
-.token.attr-name,
-.token.char,
-.token.url {
-  color: var(--note);
+.token.char {
+  color: var(--syntax-string);
 }
 
-/* 函数名与类名：标识符里最值得注意的一类。 */
-.token.function,
-.token.class-name,
+.token.url {
+  color: var(--syntax-link);
+}
+
+.token.attr-name,
+.token.property {
+  color: var(--syntax-attr);
+}
+
+.token.function {
+  color: var(--syntax-title);
+}
+
+.token.class-name {
+  color: var(--syntax-type);
+}
+
 .token.builtin {
-  color: var(--important);
+  color: var(--syntax-built-in);
 }
 
 .token.number,
-.token.constant,
 .token.symbol {
-  color: var(--important);
+  color: var(--syntax-number);
 }
 
-/* 运算符与标点：顿挫，不该抢注意力。 */
+.token.constant {
+  color: var(--syntax-literal);
+}
+
 .token.operator,
 .token.punctuation {
-  color: var(--muted-foreground);
+  color: var(--syntax-plain);
+  opacity: 0.78;
 }
 
 .token.deleted {
-  color: var(--caution);
+  color: var(--syntax-deletion);
 }
 
 .token.inserted {
-  color: var(--success);
+  color: var(--syntax-addition);
 }
 
 /* 命名空间的不透明度标记：Prism 用它做「这一段的颜色更淡」，

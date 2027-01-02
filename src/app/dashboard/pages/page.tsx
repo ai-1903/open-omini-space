@@ -1,6 +1,9 @@
+import { PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { PagesManager } from "@/components/dashboard/pages-manager";
+import { Button } from "@/components/ui/button";
 import { listPageTemplateOptions, listPages } from "@/lib/services/pages";
 import { getTimeContext } from "@/lib/site-settings";
 import { formatDateTime } from "@/lib/time";
@@ -32,11 +35,23 @@ export default async function PagesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">页面</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          独立页面。公开地址为根路径，可含 / 形成父子路径。
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">页面</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            独立页面。公开地址为根路径，可含 / 形成父子路径。
+          </p>
+        </div>
+
+        <Button
+          nativeButton={false}
+          render={
+            <Link href="/dashboard/pages/new">
+              <PlusIcon data-icon="inline-start" />
+              新建页面
+            </Link>
+          }
+        />
       </div>
 
       <PagesManager

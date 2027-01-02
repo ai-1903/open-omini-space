@@ -8,6 +8,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 
+import { setUpdateScreenSeen } from "@/lib/services/update-screen";
 import { migrateSlot, type MigrateResult } from "./migrate";
 import { RELEASES_DIR } from "./paths";
 
@@ -763,6 +764,9 @@ export async function commitStaged(
 
     // 最后一步。到这儿，下一次启动就是新版本。
     await writeAtomic(currentPath(), `${deployment.inactive}\n`);
+
+    // 标记更新屏幕待展示（"0"）：独立容错，避免离线/无库探针受阻。
+    await setUpdateScreenSeen("0").catch(() => {});
 
     return { ok: true, slot: deployment.inactive, migrated: migrated.applied };
   } catch (error) {

@@ -50,10 +50,10 @@ export function CollectionTabs({
             href={`/dashboard/photos/${collection.slug}`}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+              "inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-all",
               active
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                ? "border-border/80 bg-card font-medium text-foreground shadow-[0_1px_2px_oklch(0_0_0/5%)] dark:shadow-none"
+                : "border-transparent text-muted-foreground hover:bg-card/70 hover:text-foreground",
             )}
           >
             <Icon className="size-4 shrink-0" />

@@ -733,6 +733,54 @@ export function isReservedDomain(domain: string): boolean {
 }
 
 /**
+ * 系统与内置模块保留的键名前缀。
+ *
+ * 「自定义配置项」列表原本仅凭 `!getDescriptor(key)` 筛选，导致系统内部运行期键
+ * （如 `security.encryption.migrationPending`）或历史版本已停用的内置/应用键
+ * （如 `apps.cloud.*`、`apps.travel.*`）在脱离注册表后重新暴露给站主。
+ * 统一按内部命名空间前缀屏蔽后，只要键名属于站点/系统/内置应用域（而非站主的倒写域名
+ * 或 `custom.*`），即便未来停用也不会再污染自定义配置项列表。
+ */
+const INTERNAL_SETTING_PREFIXES = [
+  "system.",
+  "security.",
+  "apps.",
+  "app.",
+  "appearance.",
+  "site.",
+  "ui.",
+  "api.",
+  "interface.",
+  "space.",
+  "reading.",
+  "commerce.",
+  "identity.",
+  "auth.",
+  "ai.",
+  "dearAi.",
+  "storage.",
+  "media.",
+  "mail.",
+  "notify.",
+  "backup.",
+  "update.",
+  "oauth.",
+  "content.",
+  "editor.",
+  "seo.",
+  "social.",
+  "comments.",
+  "homepage.",
+  "developer.",
+  "internal.",
+  "migration.",
+] as const;
+
+export function isInternalSettingKey(key: string): boolean {
+  return INTERNAL_SETTING_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+/**
  * 保留域那段的提醒文案。
  *
  * 只说三件事：这是保留的、会撞、换个写法不撞。不写系统「以后打算」做什么（那是一条

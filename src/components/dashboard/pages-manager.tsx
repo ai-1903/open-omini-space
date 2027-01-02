@@ -5,7 +5,6 @@ import { contentListSearch, contentListToolbar } from "@/components/dashboard/co
 import {
   ExternalLinkIcon,
   PencilIcon,
-  PlusIcon,
   SearchIcon,
   SendIcon,
   Trash2Icon,
@@ -281,16 +280,6 @@ export function PagesManager({
           }}
         />
 
-        <Button
-          nativeButton={false}
-          size="sm"
-          render={
-            <Link href="/dashboard/pages/new">
-              <PlusIcon data-icon="inline-start" />
-              新建页面
-            </Link>
-          }
-        />
         <form
           className={contentListSearch}
           onSubmit={(event) => {

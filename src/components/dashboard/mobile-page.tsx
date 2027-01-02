@@ -66,9 +66,11 @@ export function mobilePageTransitionDirection(
  */
 export function MobilePageTransition({
   pathname,
+  surfaceClassName = "bg-background",
   children,
 }: {
   pathname: string;
+  surfaceClassName?: string;
   children: React.ReactNode;
 }) {
   const reduceMotion = useReducedMotion() ?? false;
@@ -124,7 +126,7 @@ export function MobilePageTransition({
               ? { duration: 0 }
               : { type: "spring", stiffness: 380, damping: 34, mass: 0.9 }
           }
-          className="relative w-full bg-background"
+          className={cn("relative w-full", surfaceClassName)}
         >
           {children}
         </motion.div>

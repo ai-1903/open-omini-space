@@ -8,6 +8,7 @@ import {
   IMMERSIVE_NAV_EVENT,
   type ImmersiveNavState,
 } from "@/components/site/immersive-nav-controller";
+import { MOBILE_NAV_EVENT } from "@/components/site-mobile-nav";
 import { useScrollingDown } from "@/hooks/use-scrolling-down";
 import type { NavBehavior } from "@/lib/settings/chrome";
 import {
@@ -67,6 +68,22 @@ export function SiteNavBehavior({
 
   const [immersiveState, setImmersiveState] =
     React.useState<ImmersiveNavState>("off");
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    const syncMobileNav = () => {
+      setMobileNavOpen(document.documentElement.dataset.mobileNavOpen === "true");
+    };
+    const onMobileNavEvent = (event: Event) => {
+      setMobileNavOpen(Boolean((event as CustomEvent<boolean>).detail));
+    };
+
+    syncMobileNav();
+    window.addEventListener(MOBILE_NAV_EVENT, onMobileNavEvent);
+    return () => {
+      window.removeEventListener(MOBILE_NAV_EVENT, onMobileNavEvent);
+    };
+  }, []);
 
   React.useEffect(() => {
     const syncFromDom = () => {
@@ -96,9 +113,13 @@ export function SiteNavBehavior({
   const isImmersiveRevealed = immersiveState === "revealed";
 
   const scrollHidden = useScrollingDown(
-    !isImmersiveTop && !isImmersiveRevealed && activeBehavior === "auto-hide",
+    !mobileNavOpen &&
+      !isImmersiveTop &&
+      !isImmersiveRevealed &&
+      activeBehavior === "auto-hide",
   );
-  const hidden = !isImmersiveTop && !isImmersiveRevealed && scrollHidden;
+  const hidden =
+    !mobileNavOpen && !isImmersiveTop && !isImmersiveRevealed && scrollHidden;
 
   /*
     底色由 globals.css 的 [data-nav-surface] 一组规则给出，属性放在真正上色的元素上：
@@ -106,21 +127,28 @@ export function SiteNavBehavior({
   */
   const floating = !isImmersiveTop && activeBehavior === "floating";
 
-  const headerClassName = isImmersiveTop
-    ? "absolute inset-x-0 top-0 z-40 border-b border-transparent bg-gradient-to-b from-black/55 via-black/25 to-transparent text-white transition-opacity duration-300"
-    : isImmersiveRevealed
-      ? cn(
-          floating
-            ? "fixed inset-x-0 top-0 z-40 px-4 pt-3 sm:px-6"
-            : "fixed inset-x-0 top-0 z-40 border-b border-border/60",
-          "animate-in fade-in-0 slide-in-from-top-3 duration-300",
-        )
-      : cn(NAV_SHELL_CLASSES[activeBehavior], hidden && "-translate-y-full");
+  // 移动端全屏菜单展开时，html/body 会锁滚动（overflow: hidden），导致 sticky 页头
+  // 在 iOS Safari 等浏览器下失粘跳回文档顶部。改为 fixed 且压在菜单面板（z-105）之上，
+  // 同时禁用 auto-hide，确保顶部导航与关闭按钮始终可见。
+  const headerClassName = mobileNavOpen
+    ? floating
+      ? "fixed inset-x-0 top-[var(--activation-banner-h,0px)] z-[106] px-3 pt-3"
+      : "fixed inset-x-0 top-[var(--activation-banner-h,0px)] z-[106] border-b border-border/60 bg-background text-foreground"
+    : isImmersiveTop
+      ? "absolute inset-x-0 top-0 z-40 border-b border-transparent bg-gradient-to-b from-black/55 via-black/25 to-transparent text-white transition-opacity duration-300"
+      : isImmersiveRevealed
+        ? cn(
+            floating
+              ? "fixed inset-x-0 top-0 z-40 px-4 pt-3 sm:px-6"
+              : "fixed inset-x-0 top-0 z-40 border-b border-border/60",
+            "animate-in fade-in-0 slide-in-from-top-3 duration-300",
+          )
+        : cn(NAV_SHELL_CLASSES[activeBehavior], hidden && "-translate-y-full");
 
   return (
     <header
       data-nav-mode={isImmersiveTop ? "immersive-top" : activeBehavior}
-      data-nav-surface={isImmersiveTop || floating ? undefined : ""}
+      data-nav-surface={mobileNavOpen || isImmersiveTop || floating ? undefined : ""}
       className={headerClassName}
     >
       <div

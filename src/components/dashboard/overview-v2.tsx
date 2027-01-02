@@ -3,16 +3,14 @@ import {
   CalendarDaysIcon,
   EyeIcon,
   FileTextIcon,
-  MessageSquareIcon,
   NotebookPenIcon,
   PencilLineIcon,
   SparklesIcon,
-  TrendingUpIcon,
-  UserRoundIcon,
 } from "lucide-react";
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { and, count, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import { HourlyTrafficChart, MonthlyWritingChart } from "@/components/dashboard/charts";
 import { NAV_ICONS } from "@/components/dashboard/nav-icons";
@@ -22,6 +20,10 @@ import { Button } from "@/components/ui/button";
 import { WeatherSlot } from "@/components/weather/weather-slot";
 import { WeatherWidgetSkeleton } from "@/components/weather/weather-widget";
 import { Skeleton } from "@/components/perf/skeleton";
+import { listCommerceOrders, type CommerceOrderRow } from "@/lib/commerce/console";
+import { activeReadingGrant } from "@/lib/commerce/membership";
+import { db } from "@/lib/db";
+import { readingGrants, readingOrders } from "@/lib/db/schema";
 import { checkNotices, type NoticesFeed } from "@/lib/notices/feed";
 import { listRecentArticles } from "@/lib/services/articles";
 import {
@@ -40,6 +42,7 @@ import {
 } from "@/lib/services/dashboard";
 import { visibleNav } from "@/lib/services/nav";
 import { getTimeContext } from "@/lib/site-settings";
+import { formatMoneyMinor } from "@/lib/settings/commerce";
 import { COMMENT_STATUSES } from "@/lib/settings/comments";
 import { commentTargetHref, commentTargetLabel } from "@/lib/comment-target";
 import {
@@ -49,28 +52,22 @@ import {
   formatRelativeTime,
   formatPostDate,
   formatWeekday,
+  instantToZonedParts,
+  zonedWallTimeToInstant,
   type TimeContext,
 } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /**
- * 新版后台概览（内容大屏）。
+ * 新版后台概览（极简编辑台 · Mix Space × Ghost 风格）。
  *
- * 版面：页头（日期、天气、写文章）、一排计数卡、三列内容区。
- * 整页限宽 72rem：概览是内容大屏，限位后图表与三列区在超宽屏上不会一路铺开。
- *   左二：今日流量、写作节律、热门文章
- *   右一：继续写作、近期回声、项目公告
- *
- * 取数与失败：每一组数据独立取、独立降级，某一组失败时只有对应区块显示「读取
- * 失败」，其余照常呈现。页面整体由路由层的 `Suspense` 兜住加载态（见
- * `dashboard/page.tsx`）；天气另有一层 `Suspense`，上游气象服务最慢要等 8 秒，
- * 不能挡住其它模块。
- *
- * 项目公告保留在右栏最后一块：旧版概览中位置相同，理由也相同——本页其余内容都是
- * 站主自身的内容，公告是外部动态，应当先看到自身事项。
+ * 版面：
+ * - 页头：问候语、日期与天气、快捷创作按钮（写文章 / 写随笔 / 瞬息灵感）；
+ * - 顶部统一 6 格指标条：今日访客、独立访客、文章、随笔与手记、评论、总阅读；
+ * - 主体非对称两栏（1.65fr : 1fr）：
+ *   · 左栏：继续写作、写作节律（12 个月胶囊柱状图）、商城与订阅
+ *   · 右栏：近期回声、今日流量（平滑面积趋势图）、热门文章、项目公告
  */
-
-type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
 const NUMBER_FORMAT = new Intl.NumberFormat("zh-CN");
 
@@ -78,81 +75,51 @@ function formatCount(value: number): string {
   return NUMBER_FORMAT.format(value);
 }
 
-/** 数据块外壳：标题、可选操作、内容。 */
+/** 数据块外壳：克制细边框、清爽头部与内容留白。 */
 function Panel({
   title,
   action,
   children,
   className,
+  bodyClassName,
 }: {
   title: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  bodyClassName?: string;
 }) {
   return (
     <section
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card",
+        "flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-card",
         className,
       )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 px-3 py-2 sm:px-4 lg:py-2.5">
-        <h2 className="text-sm font-medium">{title}</h2>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 px-4 py-3 sm:px-5">
+        <h2 className="text-[13.5px] font-semibold tracking-tight text-foreground">
+          {title}
+        </h2>
         {action}
       </header>
-      <div className="min-w-0 flex-1 p-3 sm:p-4">{children}</div>
+      <div className={cn("min-w-0 flex-1", bodyClassName)}>{children}</div>
     </section>
   );
 }
 
-/** 读取失败的统一说明。 */
 function ReadFailed({ what }: { what: string }) {
   return (
-    <p className="py-5 text-center text-xs leading-relaxed text-muted-foreground lg:py-8">
-      {what}读取失败。稍后刷新页面重试。
+    <p className="px-5 py-8 text-center text-xs leading-relaxed text-muted-foreground">
+      {what}读取失败，稍后刷新页面重试。
     </p>
   );
 }
 
 function Empty({ children }: { children: ReactNode }) {
   return (
-    <p className="py-5 text-center text-xs leading-relaxed text-muted-foreground lg:py-8">
+    <p className="px-5 py-8 text-center text-xs leading-relaxed text-muted-foreground">
       {children}
     </p>
-  );
-}
-
-/** 计数卡。数值缺失（读取失败）时不显示 0，避免被读成「今天没人来」。 */
-function StatCard({
-  label,
-  icon: Icon,
-  value,
-  hint,
-}: {
-  label: string;
-  icon: IconComponent;
-  value: ReactNode;
-  hint: ReactNode;
-}) {
-  return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-border/60 bg-card p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-medium tracking-[0.08em] text-muted-foreground sm:text-[11px]">
-          {label}
-        </p>
-        <Icon
-          className="size-3.5 shrink-0 text-muted-foreground/70 sm:size-4"
-          aria-hidden
-        />
-      </div>
-      <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight sm:mt-2 sm:text-2xl">
-        {value}
-      </p>
-      <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground sm:text-[11px]">
-        {hint}
-      </p>
-    </div>
   );
 }
 
@@ -164,53 +131,153 @@ function statusLabel(comment: ModeratedComment): string | null {
   return status?.label ?? "待处理";
 }
 
-/** 近期回声里的一条：作者、时间、挂载对象、内容摘要。 */
 function EchoRow({ comment, now }: { comment: ModeratedComment; now: Date }) {
   const label = statusLabel(comment);
   const target = comment.target;
   const href = target === null ? null : commentTargetHref(target);
   const targetLabel = target === null ? "目标已删除" : commentTargetLabel(target);
   const excerpt = comment.content.replace(/\s+/g, " ").trim();
+  const initial = (comment.authorName.trim().slice(0, 1) || "访").toUpperCase();
 
   return (
-    <li className="border-b border-border/40 py-2 last:border-b-0 last:pb-0 first:pt-0 lg:py-2.5">
-      <div className="flex items-center gap-2 text-xs">
-        <span className="min-w-0 flex-1 truncate font-medium">
-          {comment.authorName}
-        </span>
-        {label === null ? null : (
-          <Badge variant="outline" className="shrink-0 text-[10px]">
-            {label}
-          </Badge>
-        )}
-        <span className="shrink-0 text-muted-foreground">
-          {formatRelativeTime(comment.createdAt, now)}
-        </span>
+    <li className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/35 sm:px-5">
+      <span
+        aria-hidden
+        className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground"
+      >
+        {initial}
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="min-w-0 truncate font-medium text-foreground">
+            {comment.authorName}
+          </span>
+          {label === null ? null : (
+            <Badge variant="outline" className="shrink-0 text-[10px]">
+              {label}
+            </Badge>
+          )}
+          <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+            {formatRelativeTime(comment.createdAt, now)}
+          </span>
+        </div>
+
+        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
+          {excerpt}
+        </p>
+
+        <p className="mt-1 truncate text-[11px] text-muted-foreground/80">
+          {href === null ? (
+            targetLabel
+          ) : (
+            <Link
+              href={href}
+              className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            >
+              {targetLabel}
+            </Link>
+          )}
+        </p>
       </div>
-
-      <p className="mt-1 line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
-        {excerpt}
-      </p>
-
-      <p className="mt-1 truncate text-[11px] text-muted-foreground">
-        {href === null ? (
-          targetLabel
-        ) : (
-          <Link
-            href={href}
-            className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
-          >
-            {targetLabel}
-          </Link>
-        )}
-      </p>
     </li>
   );
 }
 
 type Settled<T> = T | null;
 
-/** 页头与计数卡。 */
+/** 概览用的商城速览：三个计数与最近订单。 */
+type CommerceSnapshot = {
+  /** 站点时区本月内创建的订单数，不含已过期。 */
+  monthOrders: number;
+  /** 进行中的限时订阅权益（会员、专栏、书籍订阅）。 */
+  activeSubscriptions: number;
+  /** 待确认订单数。 */
+  pendingOrders: number;
+  recent: CommerceOrderRow[];
+};
+
+/**
+ * 商城速览取数。计数与最近订单并发查询；月份按站点时区切分，与写作节律一致，
+ * 避免服务器时区把月末订单算进下月。
+ */
+async function getCommerceSnapshot(): Promise<CommerceSnapshot> {
+  const now = new Date();
+  const { zone } = await getTimeContext();
+  const parts = instantToZonedParts(now, zone);
+  const monthStart = zonedWallTimeToInstant(
+    { year: parts.year, month: parts.month, day: 1 },
+    zone,
+  );
+
+  const [monthRow, subscriptionRow, pendingRow, recent] = await Promise.all([
+    db
+      .select({ value: count() })
+      .from(readingOrders)
+      .where(
+        and(
+          gte(readingOrders.createdAt, monthStart),
+          inArray(readingOrders.status, ["pending", "fulfilled", "refunded"]),
+        ),
+      ),
+    db
+      .select({ value: count() })
+      .from(readingGrants)
+      .where(and(isNotNull(readingGrants.endsAt), activeReadingGrant(now))),
+    db
+      .select({ value: count() })
+      .from(readingOrders)
+      .where(eq(readingOrders.status, "pending")),
+    listCommerceOrders({ limit: 3 }),
+  ]);
+
+  return {
+    monthOrders: monthRow[0]?.value ?? 0,
+    activeSubscriptions: subscriptionRow[0]?.value ?? 0,
+    pendingOrders: pendingRow[0]?.value ?? 0,
+    recent,
+  };
+}
+
+const ORDER_STATUS_LABEL: Record<CommerceOrderRow["status"], string> = {
+  fulfilled: "已付款",
+  pending: "待确认",
+  refunded: "已退款",
+  expired: "已过期",
+};
+
+function OrderRow({ order, now }: { order: CommerceOrderRow; now: Date }) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35 sm:px-5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-medium text-foreground">
+          {order.productTitle}
+        </p>
+        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+          {order.userDisplayName} · {formatRelativeTime(new Date(order.createdAt), now)}
+        </p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-[13px] font-medium tabular-nums text-foreground">
+          {formatMoneyMinor(order.amountMinor, order.currency)}
+        </p>
+        <p
+          className={cn(
+            "mt-0.5 text-[11px]",
+            order.status === "fulfilled"
+              ? "text-success"
+              : order.status === "refunded"
+                ? "text-destructive"
+                : "text-warning",
+          )}
+        >
+          {ORDER_STATUS_LABEL[order.status]}
+        </p>
+      </div>
+    </li>
+  );
+}
+
 function OverviewHeader({
   time,
   now,
@@ -223,7 +290,7 @@ function OverviewHeader({
   displayName: string;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <p className="text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase lg:hidden">
           后台首页 · 概览
@@ -231,16 +298,18 @@ function OverviewHeader({
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
           {dayGreeting(now, time)}，{displayName}
         </h1>
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CalendarDaysIcon className="size-3.5" aria-hidden />
-          {formatDate(now, time)} {formatWeekday(now, time)}
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <CalendarDaysIcon className="size-3.5" aria-hidden />
+            {formatDate(now, time)} {formatWeekday(now, time)}
+          </span>
+          <Suspense fallback={<WeatherWidgetSkeleton />}>
+            <WeatherSlot enabled={weatherEnabled} />
+          </Suspense>
+        </div>
       </div>
 
-      <div className="flex w-full flex-wrap items-center gap-1.5 lg:w-auto lg:gap-2">
-        <Suspense fallback={<WeatherWidgetSkeleton />}>
-          <WeatherSlot enabled={weatherEnabled} />
-        </Suspense>
+      <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
         <Button
           nativeButton={false}
           render={<Link href="/dashboard/editor/new" prefetch={false} />}
@@ -269,7 +338,8 @@ function OverviewHeader({
   );
 }
 
-function StatsGrid({
+/** 顶部统一 6 格指标条。 */
+function KpiStrip({
   counts,
   traffic,
 }: {
@@ -278,198 +348,120 @@ function StatsGrid({
 }) {
   const overview = traffic?.overview ?? null;
   const uniqueVisitors = overview?.uniqueVisitors ?? null;
+  const pendingComments = counts?.comments.pending ?? 0;
+
+  const cells: ReadonlyArray<{
+    label: string;
+    value: string;
+    sub?: ReactNode;
+  }> = [
+    {
+      label: "今日访问",
+      value: overview === null ? "—" : formatCount(overview.inboundVisits),
+      sub:
+        overview === null
+          ? "读取失败"
+          : `阅读 ${formatCount(overview.reads)}`,
+    },
+    {
+      label: "独立访客",
+      value: uniqueVisitors === null ? "暂无" : formatCount(uniqueVisitors),
+      sub: uniqueVisitors === null ? "未采集标识" : "去重 UV",
+    },
+    {
+      label: "文章",
+      value: counts === null ? "—" : formatCount(counts.articles.total),
+      sub:
+        counts === null
+          ? "读取失败"
+          : `已发布 ${formatCount(counts.articles.published)}`,
+    },
+    {
+      label: "随笔与手记",
+      value:
+        counts === null
+          ? "—"
+          : formatCount(counts.essays.total + counts.moments.total),
+      sub:
+        counts === null
+          ? "读取失败"
+          : `${formatCount(counts.essays.total)} 随笔 · ${formatCount(counts.moments.total)} 手记`,
+    },
+    {
+      label: "评论",
+      value: counts === null ? "—" : formatCount(counts.totalComments),
+      sub:
+        counts === null ? (
+          "读取失败"
+        ) : pendingComments > 0 ? (
+          <span className="font-medium text-amber-600 dark:text-amber-400">
+            {formatCount(pendingComments)} 待审
+          </span>
+        ) : (
+          "全部已处理"
+        ),
+    },
+    {
+      label: "总阅读",
+      value: counts === null ? "—" : formatCount(counts.totalReads),
+      sub: "全站内容累计",
+    },
+  ];
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
-      <StatCard
-        label="今日访问"
-        icon={EyeIcon}
-        value={
-          overview === null ? "读取失败" : formatCount(overview.inboundVisits)
-        }
-        hint={
-          overview === null
-            ? "流量数据读取失败"
-            : `阅读 ${formatCount(overview.reads)} 次`
-        }
-      />
-      <StatCard
-        label="独立访客"
-        icon={UserRoundIcon}
-        value={uniqueVisitors === null ? "暂无" : formatCount(uniqueVisitors)}
-        hint={
-          uniqueVisitors === null
-            ? "未采集访客标识，暂无数据来源"
-            : "按访客标识去重"
-        }
-      />
-      <StatCard
-        label="文章"
-        icon={FileTextIcon}
-        value={counts === null ? "读取失败" : formatCount(counts.articles.total)}
-        hint={
-          counts === null
-            ? "文章计数读取失败"
-            : `已发布 ${formatCount(counts.articles.published)} 篇`
-        }
-      />
-      <StatCard
-        label="随笔与手记"
-        icon={NotebookPenIcon}
-        value={
-          counts === null
-            ? "读取失败"
-            : formatCount(counts.essays.total + counts.moments.total)
-        }
-        hint={
-          counts === null
-            ? "随笔与手记计数读取失败"
-            : `随笔 ${formatCount(counts.essays.total)} 篇 · 手记 ${formatCount(counts.moments.total)} 条`
-        }
-      />
-      <StatCard
-        label="评论"
-        icon={MessageSquareIcon}
-        value={counts === null ? "读取失败" : formatCount(counts.totalComments)}
-        hint={
-          counts === null
-            ? "评论计数读取失败"
-            : `待审核 ${formatCount(counts.comments.pending)} 条`
-        }
-      />
-      <StatCard
-        label="总阅读"
-        icon={TrendingUpIcon}
-        value={counts === null ? "读取失败" : formatCount(counts.totalReads)}
-        hint="文章、随笔与手记对外显示的阅读量合计"
-      />
-    </div>
+    <section
+      aria-label="站点核心指标"
+      className="grid grid-cols-2 divide-x divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/60 bg-card sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0"
+    >
+      {cells.map((cell) => (
+        <div key={cell.label} className="min-w-0 px-4 py-3.5 sm:px-5 sm:py-4">
+          <p className="text-xs text-muted-foreground">{cell.label}</p>
+          <p className="mt-1.5 truncate text-xl font-semibold tracking-tight tabular-nums sm:text-[22px]">
+            {cell.value}
+          </p>
+          {cell.sub ? (
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground/85">
+              {cell.sub}
+            </p>
+          ) : null}
+        </div>
+      ))}
+    </section>
   );
 }
 
-/** 左栏：今日流量、写作节律、热门文章。 */
-function MainColumn({
-  traffic,
-  monthly,
-  popular,
-}: {
-  traffic: Settled<TodayTraffic>;
-  monthly: Settled<MonthlyWritingPoint[]>;
-  popular: Settled<PopularArticle[]>;
-}) {
-  return (
-    <div className="min-w-0 space-y-3 lg:col-span-2 lg:space-y-4">
-      {/*
-        窄屏不展示图表：概览在手机上先给入口与列表，图表留到平板与桌面。
-        隐藏用 CSS 而不是不渲染，桌面与窄屏共用同一份服务端结果，避免为断点
-        多查一次数据库。
-      */}
-      <div className="hidden space-y-3 lg:block lg:space-y-4">
-        <Panel
-          title="今日流量"
-        action={
-          traffic === null ? null : (
-            <span className="text-[11px] text-muted-foreground">
-              入站 {formatCount(traffic.overview.inboundVisits)} 次 · 阅读{" "}
-              {formatCount(traffic.overview.reads)} 次
-            </span>
-          )
-        }
-      >
-        {traffic === null ? (
-          <ReadFailed what="今日流量" />
-        ) : (
-          <HourlyTrafficChart points={traffic.series} />
-        )}
-      </Panel>
-
-      <Panel
-        title="写作节律"
-        action={
-          <span className="text-[11px] text-muted-foreground">近十二个月</span>
-        }
-      >
-        {monthly === null ? (
-          <ReadFailed what="写作节律" />
-        ) : (
-          <MonthlyWritingChart points={monthly} />
-        )}
-        </Panel>
-      </div>
-
-      <Panel
-        title="热门文章"
-        action={
-          <Link
-            href="/posts"
-            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-          >
-            查看全部
-            <ArrowUpRightIcon className="size-3" aria-hidden />
-          </Link>
-        }
-      >
-        {popular === null ? (
-          <ReadFailed what="热门文章" />
-        ) : popular.length === 0 ? (
-          <Empty>
-            尚无已发布文章。
-            <Link
-              href="/dashboard/editor/new"
-              prefetch={false}
-              className="ml-1 underline underline-offset-4 hover:text-foreground"
-            >
-              写一篇
-            </Link>
-          </Empty>
-        ) : (
-          <ol className="space-y-1">
-            {popular.map((article, index) => (
-              <li key={article.id}>
-                <Link
-                  href={`/posts/${article.slug}`}
-                  className="flex items-center gap-3 rounded-lg px-1 py-1.5 transition-colors hover:bg-muted/50 lg:py-2"
-                >
-                  <span className="w-5 shrink-0 font-mono text-xs text-muted-foreground">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-sm">
-                    {article.title}
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
-                    <EyeIcon className="size-3" aria-hidden />
-                    {formatCount(article.viewCount)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-/** 右栏：继续写作、近期回声、项目公告。 */
-function SideColumn({
+/** 左栏：继续写作、写作节律、商城与订阅。 */
+function LeftColumn({
   recent,
-  echoes,
-  notices,
+  monthly,
+  commerce,
   time,
   now,
 }: {
   recent: Settled<Awaited<ReturnType<typeof listRecentArticles>>>;
-  echoes: Settled<Awaited<ReturnType<typeof listCommentsForModeration>>>;
-  notices: NoticesFeed;
+  monthly: Settled<MonthlyWritingPoint[]>;
+  commerce: Settled<CommerceSnapshot>;
   time: TimeContext;
   now: Date;
 }) {
+  const yearlyTotal =
+    monthly?.reduce(
+      (sum, point) => sum + point.articles + point.essays + point.moments,
+      0,
+    ) ?? null;
+
   return (
-    <div className="min-w-0 space-y-3 lg:space-y-4">
+    <div className="min-w-0 space-y-3 lg:space-y-3.5">
       <Panel
         title="继续写作"
         action={
-          <span className="text-[11px] text-muted-foreground">最近编辑</span>
+          <Link
+            href="/dashboard/articles"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            全部文章
+            <ArrowUpRightIcon className="size-3" aria-hidden />
+          </Link>
         }
       >
         {recent === null ? (
@@ -491,15 +483,19 @@ function SideColumn({
               <li key={article.id}>
                 <Link
                   href={`/dashboard/editor/${article.id}`}
-                  className="group flex items-center gap-2 py-2 transition-colors hover:text-foreground lg:py-2.5"
+                  className="group flex items-center gap-3.5 px-4 py-3 transition-colors hover:bg-muted/35 sm:px-5"
                 >
-                  <FileTextIcon
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <span className="min-w-0 flex-1 truncate text-sm">
-                    {article.title}
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:text-foreground">
+                    <FileTextIcon className="size-4" aria-hidden />
                   </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-medium text-foreground">
+                      {article.title || "未命名文章"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {formatPostDate(article.updatedAt, time, now)}
+                    </p>
+                  </div>
                   <Badge
                     variant={article.status === "published" ? "default" : "secondary"}
                     className="shrink-0"
@@ -507,26 +503,212 @@ function SideColumn({
                     {article.status === "published" ? "已发布" : "草稿"}
                   </Badge>
                 </Link>
-                <p className="-mt-1 pb-1.5 pl-6 text-[11px] text-muted-foreground lg:pb-2">
-                  {formatPostDate(article.updatedAt, time, now)}
-                </p>
               </li>
             ))}
           </ul>
         )}
       </Panel>
 
-      <Panel title="近期回声" action={<span className="text-[11px] text-muted-foreground">评论与回复</span>}>
+      <div className="hidden lg:block">
+        <Panel
+          title="写作节律"
+          className="overflow-visible!"
+          action={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {yearlyTotal === null
+                ? "近十二个月"
+                : `近一年 ${formatCount(yearlyTotal)} 篇`}
+            </span>
+          }
+          bodyClassName="px-4 py-4 sm:px-5"
+        >
+          {monthly === null ? (
+            <ReadFailed what="写作节律" />
+          ) : (
+            <MonthlyWritingChart points={monthly} />
+          )}
+        </Panel>
+      </div>
+
+      <Panel
+        title="商城与订阅"
+        action={
+          <Link
+            href="/dashboard/commerce"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            订阅和支付
+            <ArrowUpRightIcon className="size-3" aria-hidden />
+          </Link>
+        }
+      >
+        {commerce === null ? (
+          <div className="px-5 py-8 text-center text-xs leading-relaxed text-muted-foreground">
+            <p>商城数据读取失败，稍后刷新页面重试。</p>
+            <Link
+              href="/dashboard/commerce"
+              prefetch={false}
+              className="mt-2 inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+            >
+              前往订阅和支付
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 divide-x divide-border/40 border-b border-border/40">
+              {[
+                { label: "本月订单", value: commerce.monthOrders },
+                { label: "活跃订阅", value: commerce.activeSubscriptions },
+                { label: "待确认", value: commerce.pendingOrders },
+              ].map((cell) => (
+                <div key={cell.label} className="min-w-0 px-4 py-3 sm:px-5">
+                  <p className="text-xs text-muted-foreground">{cell.label}</p>
+                  <p className="mt-1 truncate text-lg font-semibold tracking-tight tabular-nums">
+                    {formatCount(cell.value)}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {commerce.recent.length === 0 ? (
+              <Empty>
+                暂无订单记录。
+                <Link
+                  href="/dashboard/commerce"
+                  prefetch={false}
+                  className="ml-1 underline underline-offset-4 hover:text-foreground"
+                >
+                  前往订阅和支付
+                </Link>
+              </Empty>
+            ) : (
+              <ul className="divide-y divide-border/40">
+                {commerce.recent.map((order) => (
+                  <OrderRow key={order.id} order={order} now={now} />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/** 右栏：近期回声、今日流量、热门文章、项目公告。 */
+function RightColumn({
+  echoes,
+  traffic,
+  popular,
+  notices,
+  now,
+}: {
+  echoes: Settled<Awaited<ReturnType<typeof listCommentsForModeration>>>;
+  traffic: Settled<TodayTraffic>;
+  popular: Settled<PopularArticle[]>;
+  notices: NoticesFeed;
+  now: Date;
+}) {
+  return (
+    <div className="min-w-0 space-y-3 lg:space-y-3.5">
+      <Panel
+        title="近期回声"
+        action={
+          <Link
+            href="/dashboard/comments"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            评论管理
+            <ArrowUpRightIcon className="size-3" aria-hidden />
+          </Link>
+        }
+      >
         {echoes === null ? (
           <ReadFailed what="近期评论" />
         ) : echoes.rows.length === 0 ? (
           <Empty>暂无评论。</Empty>
         ) : (
-          <ul>
-            {echoes.rows.map((comment) => (
+          <ul className="divide-y divide-border/40">
+            {echoes.rows.slice(0, 4).map((comment) => (
               <EchoRow key={comment.id} comment={comment} now={now} />
             ))}
           </ul>
+        )}
+      </Panel>
+
+      <div className="hidden lg:block">
+        <Panel
+          title="今日流量"
+          className="overflow-visible!"
+          action={
+            traffic === null ? null : (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                入站 {formatCount(traffic.overview.inboundVisits)} · 阅读{" "}
+                {formatCount(traffic.overview.reads)}
+              </span>
+            )
+          }
+          bodyClassName="px-4 py-3.5 sm:px-5"
+        >
+          {traffic === null ? (
+            <ReadFailed what="今日流量" />
+          ) : (
+            <HourlyTrafficChart points={traffic.series} />
+          )}
+        </Panel>
+      </div>
+
+      <Panel
+        title="热门文章"
+        action={
+          <Link
+            href="/posts"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            查看全部
+            <ArrowUpRightIcon className="size-3" aria-hidden />
+          </Link>
+        }
+      >
+        {popular === null ? (
+          <ReadFailed what="热门文章" />
+        ) : popular.length === 0 ? (
+          <Empty>
+            尚无已发布文章。
+            <Link
+              href="/dashboard/editor/new"
+              prefetch={false}
+              className="ml-1 underline underline-offset-4 hover:text-foreground"
+            >
+              写一篇
+            </Link>
+          </Empty>
+        ) : (
+          <ol className="divide-y divide-border/40">
+            {popular.map((article, index) => (
+              <li key={article.id}>
+                <Link
+                  href={`/posts/${article.slug}`}
+                  className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35 sm:px-5"
+                >
+                  <span
+                    className={cn(
+                      "w-4 shrink-0 text-xs font-semibold tabular-nums",
+                      index < 2 ? "text-primary" : "text-muted-foreground/70",
+                    )}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+                    {article.title}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                    <EyeIcon className="size-3" aria-hidden />
+                    {formatCount(article.viewCount)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
         )}
       </Panel>
 
@@ -535,7 +717,7 @@ function SideColumn({
       ) : (
         <section className="space-y-2">
           <h2 className="text-sm font-medium">公告和动态</h2>
-          <p className="rounded-lg border border-dashed border-border/70 bg-card p-4 text-xs leading-relaxed text-muted-foreground">
+          <p className="rounded-xl border border-dashed border-border/70 bg-card p-4 text-xs leading-relaxed text-muted-foreground">
             {notices.message}
           </p>
         </section>
@@ -553,28 +735,35 @@ export default async function OverviewV2({
 }) {
   const now = new Date();
 
-  const [counts, monthly, popular, traffic, recent, echoes, notices, time, nav] =
-    await Promise.all([
-      getDashboardCounts().catch(() => null),
-      getMonthlyWritingActivity(12).catch(() => null),
-      getPopularArticles(5).catch(() => null),
-      getTodayTraffic().catch(() => null),
-      listRecentArticles(5).catch(() => null),
-      listCommentsForModeration({ status: "all", limit: 6 }).catch(() => null),
-      checkNotices().catch(
-        (): NoticesFeed => ({
-          ok: false,
-          message: "读取项目动态失败。",
-        }),
-      ),
-      getTimeContext().catch(() => FALLBACK_TIME_CONTEXT),
-      visibleNav().catch(() => []),
-    ]);
+  const [
+    counts,
+    monthly,
+    popular,
+    traffic,
+    recent,
+    echoes,
+    commerce,
+    notices,
+    time,
+    nav,
+  ] = await Promise.all([
+    getDashboardCounts().catch(() => null),
+    getMonthlyWritingActivity(12).catch(() => null),
+    getPopularArticles(5).catch(() => null),
+    getTodayTraffic().catch(() => null),
+    listRecentArticles(5).catch(() => null),
+    listCommentsForModeration({ status: "all", limit: 6 }).catch(() => null),
+    getCommerceSnapshot().catch(() => null),
+    checkNotices().catch(
+      (): NoticesFeed => ({
+        ok: false,
+        message: "读取项目动态失败。",
+      }),
+    ),
+    getTimeContext().catch(() => FALLBACK_TIME_CONTEXT),
+    visibleNav().catch(() => []),
+  ]);
 
-  /*
-    窄屏入口：后台外壳在窄屏隐藏侧边栏，概览本身必须提供进入其它功能的入口。
-    条目取主侧边栏的一级功能，分组用首个后代页作为落点，概览不重复出现。
-  */
   const mobileModules = nav.flatMap((node) => {
     if (node.kind === "link") {
       return node.href === "/dashboard"
@@ -589,14 +778,15 @@ export default async function OverviewV2({
   });
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-3.5 overflow-x-clip lg:space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-3 overflow-x-clip lg:space-y-3.5">
       <OverviewHeader
         time={time}
         now={now}
         weatherEnabled={weatherEnabled}
         displayName={displayName}
       />
-      <StatsGrid counts={counts} traffic={traffic} />
+
+      <KpiStrip counts={counts} traffic={traffic} />
 
       {mobileModules.length === 0 ? null : (
         <section aria-labelledby="mobile-entry-heading" className="lg:hidden">
@@ -630,13 +820,19 @@ export default async function OverviewV2({
         </section>
       )}
 
-      <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
-        <MainColumn traffic={traffic} monthly={monthly} popular={popular} />
-        <SideColumn
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-3.5">
+        <LeftColumn
           recent={recent}
-          echoes={echoes}
-          notices={notices}
+          monthly={monthly}
+          commerce={commerce}
           time={time}
+          now={now}
+        />
+        <RightColumn
+          echoes={echoes}
+          traffic={traffic}
+          popular={popular}
+          notices={notices}
           now={now}
         />
       </div>
@@ -644,39 +840,43 @@ export default async function OverviewV2({
   );
 }
 
-/** 路由层加载占位。形状与新概览一致，避免内容到位时大幅跳动。 */
+/** 路由层加载占位。形状与方案 A 概览一致，避免内容到位时大幅跳动。 */
 export function OverviewV2Skeleton() {
   return (
-    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-5 overflow-x-clip">
-      <div className="flex items-start justify-between gap-4">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-3 overflow-x-clip lg:space-y-3.5">
+      <div className="flex items-end justify-between gap-4">
         <div className="space-y-2">
           <Skeleton className="h-3 w-24 lg:hidden" />
-          <Skeleton className="h-7 w-40" />
-          <Skeleton className="h-3 w-32" />
+          <Skeleton className="h-7 w-44" />
+          <Skeleton className="h-3.5 w-36" />
         </div>
-        <Skeleton className="h-8 w-40 lg:w-28" />
+        <div className="flex gap-2">
+          <Skeleton className="h-9 w-24 rounded-lg" />
+          <Skeleton className="h-9 w-24 rounded-lg" />
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
+
+      <div className="grid grid-cols-2 divide-x divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/60 bg-card sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
         {[0, 1, 2, 3, 4, 5].map((slot) => (
-          <div
-            key={slot}
-            className="rounded-xl border border-border/60 bg-card p-3 sm:p-4"
-          >
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="mt-3 h-7 w-16" />
-            <Skeleton className="mt-2 h-3 w-24" />
+          <div key={slot} className="px-4 py-4 sm:px-5">
+            <Skeleton className="h-3 w-14" />
+            <Skeleton className="mt-2.5 h-6 w-16" />
+            <Skeleton className="mt-2 h-3 w-20" />
           </div>
         ))}
       </div>
-      <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
-        <div className="min-w-0 space-y-3 lg:col-span-2 lg:space-y-4">
-          <Skeleton className="h-56 rounded-xl lg:hidden" />
-          <div className="hidden space-y-3 lg:block lg:space-y-4">
-            <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="h-64 rounded-xl" />
-          </div>
+
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-3.5">
+        <div className="space-y-3 lg:space-y-3.5">
+          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="hidden h-56 rounded-2xl lg:block" />
+          <Skeleton className="h-56 rounded-2xl" />
         </div>
-        <Skeleton className="h-64 rounded-xl" />
+        <div className="space-y-3 lg:space-y-3.5">
+          <Skeleton className="h-56 rounded-2xl" />
+          <Skeleton className="hidden h-48 rounded-2xl lg:block" />
+          <Skeleton className="h-44 rounded-2xl" />
+        </div>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { customAssetManifest } from "@/lib/services/custom-assets";
 import type { ReactNode } from "react";
 
 import { headers } from "next/headers";
@@ -68,18 +69,23 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     }
   }
 
+  const assets = await customAssetManifest();
   return (
-    <SiteShell chrome>
-      {/*
-        ⚠️ 这一层**只包正文，不包页头页脚**。
+    <>
+      <SiteShell chrome>
+        {/*
+          ⚠️ 这一层**只包正文，不包页头页脚**。
 
-        页头页脚在新旧两页里都在，它们不该跟着演一遍进场 —— 那读起来是「整页闪了
-        一下」，而不是「这一页的内容铺开了」。包在这一层里面，它们就照旧待着。
+          页头页脚在新旧两页里都在，它们不该跟着演一遍进场 —— 那读起来是「整页闪了
+          一下」，而不是「这一页的内容铺开了」。包在这一层里面，它们就照旧待着。
 
-        它靠路径当 key 决定要不要重跑，所以 RSC 刷新与定位到 # 都不会触发。
-        理由写在 `components/perf/page-enter.tsx` 的文件头。
-      */}
-      <PageEnter>{children}</PageEnter>
-    </SiteShell>
+          它靠路径当 key 决定要不要重跑，所以 RSC 刷新与定位到 # 都不会触发。
+          理由写在 `components/perf/page-enter.tsx` 的文件头。
+        */}
+        <PageEnter>{children}</PageEnter>
+      </SiteShell>
+      {assets.css && <link rel="stylesheet" href={`/api/custom-assets/css?v=${assets.version}`} />}
+      {assets.js && <script defer src={`/api/custom-assets/js?v=${assets.version}`} />}
+    </>
   );
 }

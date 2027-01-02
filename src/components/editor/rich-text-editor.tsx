@@ -31,7 +31,10 @@ import { AiRewriteLayer } from "@/components/editor/ai/entry";
 import { EditorHeightFrame } from "@/components/editor/editor-height";
 import { CONTENT_EDITOR_THEME } from "@/components/editor/editor-theme";
 import { NodeToolbar } from "@/components/editor/node-toolbar";
-import { EditorToolbarDock } from "@/components/editor/toolbar-dock";
+import {
+  EditorToolbarDock,
+  type RibbonToolCategory,
+} from "@/components/editor/toolbar-dock";
 import { ensureNodeRenderers } from "@/components/editor/node-renderers";
 /*
   块把手（左侧的 + 与拖拽把手）用的是上游那个 MIT 包，不是自己写的。
@@ -165,6 +168,16 @@ export type RichTextEditorProps = {
    */
   onEditorReady?: (editor: LexicalEditor) => void;
   ariaLabel?: string;
+  /** 正文编辑区的额外宽度类名（例如限制为文章版心宽度，让顶部 Ribbon 保持全宽通栏）。 */
+  bodyClassName?: string;
+  /** 位于顶部通栏 Ribbon 下方、正文上方的标题/Slug 等插槽（与正文共享居中版心）。 */
+  headerSlot?: React.ReactNode;
+  /** 包裹 headerSlot 与正文区的外层容器类名（例如右侧工具抽屉展开时的平滑留白）。 */
+  contentWrapperClassName?: string;
+  /** Ribbon「工具」标签下的分类抽屉项：点击某类仅展开该类抽屉，不再堆叠侧边栏。 */
+  toolCategories?: readonly RibbonToolCategory[];
+  /** Ribbon 顶行右侧的主操作区（如「发布 / 更新」按钮）。 */
+  primaryAction?: React.ReactNode;
   heightClassName?: string;
   /**
    * 是否给正文高度做收缩补间。
@@ -205,9 +218,17 @@ function ExternalValueSync({
     // 编辑器现在就是这个样子 —— 说明外面只是把我们发出去的值又传了回来。
     if (value === current || value === lastEmitted.current) return;
 
-    editor.setEditorState(
-      editor.parseEditorState(normaliseDocument(value) ?? EMPTY_DOCUMENT),
-    );
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      editor.setEditorState(
+        editor.parseEditorState(normaliseDocument(value) ?? EMPTY_DOCUMENT),
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [editor, value, lastEmitted]);
 
   return null;
@@ -369,18 +390,11 @@ export function RichTextEditor({
   placeholder = "在此撰写正文",
   onEditorReady,
   ariaLabel = "正文",
-  /*
-    默认高度只给一个可点击的写作面，不按视口撑满。
-
-    2026-11-08 在 Chromium 1440 × 900 实测：此前默认
-    `min-h-[calc(100dvh-18rem)]` 让空文档的编辑区仍有 469px，页面文档高度
-    852px，而视口为 757px；删空正文后页面仍可滚动 95px，末尾留下一条无法
-    收缩的留白带。18rem 的扣除量小于标题、返回行、文件操作行与内边距的实际
-    总和，最小高度因此大于可用空间。改为 10rem 后，同一状态的文档高度为
-    757px，与视口相同。
-
-    需要别的下限时由调用方传 `heightClassName`，块编辑器的正文框即采用该做法。
-  */
+  bodyClassName,
+  headerSlot,
+  contentWrapperClassName,
+  toolCategories,
+  primaryAction,
   heightClassName = "min-h-40",
   collapseAnimation = false,
   aiTitle = null,
@@ -492,10 +506,20 @@ export function RichTextEditor({
           文件操作与保存状态**不在这里**：它们在标题行上方那一栏，与正文框分开
           （见 `article-editor.tsx` 顶部）。
         */}
-        <EditorToolbarDock />
+        <EditorToolbarDock
+          toolCategories={toolCategories}
+          primaryAction={primaryAction}
+        />
 
-        {/*
-          左右留白加在父级，而不是内容可编辑区本身。
+        <div className={contentWrapperClassName}>
+          {headerSlot ? (
+            <div className={cn("px-4 pt-6 sm:px-16", bodyClassName)}>
+              {headerSlot}
+            </div>
+          ) : null}
+
+          {/*
+            左右留白加在父级，而不是内容可编辑区本身。
 
           块把手（左侧的 + 与拖拽把手）的位置按如下公式算出：
 
@@ -519,7 +543,7 @@ export function RichTextEditor({
 
           改动留白时需同步核对把手位置与 `scripts/probe-editor-placeholder.ts`。
         */}
-        <div className="relative px-4 sm:px-16">
+        <div className={cn("relative px-4 sm:px-16", bodyClassName)}>
           <RichTextPlugin
             contentEditable={contentEditable}
             placeholder={
@@ -612,6 +636,7 @@ export function RichTextEditor({
             <ArticlePaywallContextMenuPlugin onStartPayAtBlock={onStartPayAtBlock} />
           ) : null}
           <ExternalValueSync value={value} lastEmitted={lastEmitted} />
+          </div>
         </div>
       </div>
       </ChatFormProvider>

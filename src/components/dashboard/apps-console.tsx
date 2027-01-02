@@ -14,8 +14,8 @@ import type { ActionResult } from "@/lib/errors";
 type Apps = ConsoleApp[];
 const states = { active: "运行中", pending_authorization: "等待授权", suspended: "已冻结", revoked: "已吊销", uninstalled: "已卸载" };
 
-export function AppsConsole({ apps, locked, endpoint, heartbeat }: {
-  apps: Apps; locked: boolean; endpoint: string; heartbeat?: string;
+export function AppsConsole({ selectedId, apps, locked, endpoint, heartbeat }: {
+  selectedId?: string; apps: Apps; locked: boolean; endpoint: string; heartbeat?: string;
 }) {
   const [busy, start] = useTransition();
   const toast = useToast();
@@ -39,14 +39,14 @@ export function AppsConsole({ apps, locked, endpoint, heartbeat }: {
     run(() => updateAppsConsole({ with: command }));
   }
   return <fieldset disabled={locked || busy} className="min-w-0 space-y-5 break-words" aria-busy={busy}>
-    <section className="space-y-2 rounded-xl border bg-card p-4">
+    <section className="space-y-2 rounded-xl bg-background p-4">
       <h2 className="font-medium">管理器已配对</h2>
       <p className="break-all text-sm">{endpoint}</p>
       <p className="text-sm">最近心跳 · {heartbeat ?? "尚未收到"}</p>
       <Button variant="outline" onClick={() => change({ action: "disconnect" })}>断开配对</Button>
     </section>
     {!locked && !apps.length && <p>尚未安装第三方 App。</p>}
-    {apps.map(app => {
+    {apps.filter(app => !selectedId || app.appId === selectedId).map(app => {
       const { appId, manifestHash, keyFingerprint, declaration, status } = app;
 
       return <section key={appId} className="space-y-3 border-b pb-5">

@@ -3,7 +3,6 @@
 import {
   Loader2Icon,
   MapPinIcon,
-  PencilIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -15,9 +14,10 @@ import { useToast } from "@/components/feedback/toast";
 import { MediaGalleryModal } from "@/components/media/media-gallery-modal";
 import { ModalPresence } from "@/components/ui/modal-presence";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { Textarea } from "@/components/ui/textarea";
 import {
   addPhotosAction,
@@ -161,100 +161,108 @@ export function GalleryManager({
     }
 
     toast.success("已从相册移除");
+    setEditing((current) => (current === photo.id ? null : current));
     router.refresh();
   }
 
+  const editingPhoto = React.useMemo(
+    () => (editing ? photos.find((item) => item.id === editing) ?? null : null),
+    [editing, photos],
+  );
+
   return (
-    <div className="space-y-6">
-      <div className="console-toolbar flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2">
+    <div className="space-y-4">
+      <div className="console-toolbar sticky top-14 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-2.5 shadow-[0_1px_2px_oklch(0_0_0/4%)]">
         <p className="text-sm text-muted-foreground">
-          共 {photos.length} 张。按上传时间排列；前台首页显示其中最新的 7 张。
+          共 {photos.length} 张。点击任意照片可在右侧抽屉编辑信息；前台首页显示最新 7 张。
         </p>
         <Button onClick={() => setPicking(true)} disabled={busy}>
-          <PlusIcon />
+          <PlusIcon data-icon="inline-start" />
           添加照片
         </Button>
       </div>
 
       {photos.length === 0 ? (
-        <p className="bg-card rounded-xl border border-dashed border-border/70 px-4 py-12 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-border/70 bg-card px-4 py-12 text-center text-sm text-muted-foreground">
           相册为空。选择「添加照片」可从媒体库选取已有文件，也可上传新文件。
         </p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-0.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {photos.map((photo) => (
-            <li key={photo.id}>
-              <Card className="overflow-hidden">
-                {/*
-                  ⚠️ 后台这里用 `thumbUrl` 而不是原图。
-
-                  一张 6 MB 的手机原图铺在一张小卡片上，既慢又没必要 ——
-                  而派生图存在**正是**为了这件事。前台瀑布流同理。
-                */}
+            <li key={photo.id} className="group relative aspect-square overflow-hidden bg-muted">
+              <button
+                type="button"
+                onClick={() => setEditing(photo.id)}
+                className="relative block size-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                aria-label={`编辑照片：${photo.title || "未命名照片"}`}
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={photo.thumbUrl}
                   alt={photo.title || "相册里的照片"}
-                  className="aspect-4/3 w-full bg-muted object-cover"
+                  className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   loading="lazy"
                 />
-
-                <CardContent className="space-y-3">
-                  {editing === photo.id ? (
-                    <EditForm
-                      photo={photo}
-                      onCancel={() => setEditing(null)}
-                      onSave={(input) => void save(input)}
-                    />
-                  ) : (
-                    <>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
-                          {photo.title || (
-                            <span className="text-muted-foreground">未填写标题</span>
-                          )}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {photo.width} × {photo.height}
-                          {photo.takenAt
-                            ? ` · ${photo.takenAt.slice(0, 10)}`
-                            : " · 没有拍摄时间"}
-                        </p>
-                      </div>
-
-                      {photo.tags.length > 0 ? (
-                        <p className="truncate text-xs text-muted-foreground">
-                          {photo.tags.join(" · ")}
-                        </p>
-                      ) : null}
-
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setEditing(photo.id)}
-                        >
-                          <PencilIcon />
-                          编辑
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive"
-                          onClick={() => void remove(photo)}
-                        >
-                          <Trash2Icon />
-                          移除
-                        </Button>
-                      </div>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-2.5 pt-6 pb-2 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <p className="truncate text-xs font-medium text-white">
+                    {photo.title || "未填写标题"}
+                  </p>
+                  <p className="truncate text-[10px] tabular-nums text-white/75">
+                    {photo.width} × {photo.height}
+                    {photo.takenAt ? ` · ${photo.takenAt.slice(0, 10)}` : ""}
+                  </p>
+                </div>
+              </button>
             </li>
           ))}
         </ul>
       )}
+
+      <SideDrawer
+        open={editingPhoto !== null}
+        onOpenChange={(next) => {
+          if (!next) setEditing(null);
+        }}
+        title={editingPhoto?.title || "编辑照片信息"}
+        description={
+          editingPhoto
+            ? `${editingPhoto.width} × ${editingPhoto.height}${editingPhoto.takenAt ? ` · ${editingPhoto.takenAt.slice(0, 10)}` : ""}`
+            : undefined
+        }
+        className="max-w-lg"
+      >
+        {editingPhoto ? (
+          <div className="space-y-5">
+            <div className="overflow-hidden border border-border/70 bg-muted">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={editingPhoto.thumbUrl}
+                alt={editingPhoto.title || "相册里的照片"}
+                className="max-h-64 w-full object-contain"
+              />
+            </div>
+
+            <EditForm
+              key={editingPhoto.id}
+              photo={editingPhoto}
+              onCancel={() => setEditing(null)}
+              onSave={(input) => void save(input)}
+            />
+
+            <div className="border-t border-border/60 pt-4">
+              <Button
+                type="button"
+                variant="destructive"
+                className="w-full"
+                onClick={() => void remove(editingPhoto)}
+              >
+                <Trash2Icon data-icon="inline-start" />
+                从相册移除这张照片
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </SideDrawer>
 
       {/* 外面这层托住退场 —— 见 components/ui/modal-presence.tsx。 */}
       <ModalPresence>
@@ -427,11 +435,12 @@ function EditForm({
         <Label htmlFor={`taken-${photo.id}`} className="text-xs">
           拍摄时间
         </Label>
-        <Input
+        <DatePicker
           id={`taken-${photo.id}`}
-          type="datetime-local"
+          withTime
           value={takenAt}
-          onChange={(event) => setTakenAt(event.target.value)}
+          onChange={setTakenAt}
+          placeholder="选择拍摄时间"
         />
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           留空表示没有可展示的拍摄时间。只影响前台展示，不改原图里的 EXIF。

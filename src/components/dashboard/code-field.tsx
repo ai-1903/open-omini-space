@@ -155,7 +155,7 @@ export function CodeField({
   return (
     <div
       data-slot="code-field"
-      className={`relative rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 ${
+      className={`relative rounded-lg border border-input bg-card shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30 dark:shadow-none ${
         disabled ? "cursor-not-allowed bg-muted/40 opacity-70" : ""
       }`}
     >

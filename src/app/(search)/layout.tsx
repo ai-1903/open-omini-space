@@ -1,3 +1,4 @@
+import { customAssetManifest } from "@/lib/services/custom-assets";
 import type { ReactNode } from "react";
 
 import { SiteShell } from "@/components/site-shell";
@@ -43,5 +44,12 @@ export default async function SearchLayout({
 }: {
   children: ReactNode;
 }) {
-  return <SiteShell chrome={false}>{children}</SiteShell>;
+  const assets = await customAssetManifest();
+  return (
+    <>
+      <SiteShell chrome={false}>{children}</SiteShell>
+      {assets.css && <link rel="stylesheet" href={`/api/custom-assets/css?v=${assets.version}`} />}
+      {assets.js && <script defer src={`/api/custom-assets/js?v=${assets.version}`} />}
+    </>
+  );
 }

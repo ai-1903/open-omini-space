@@ -21,6 +21,7 @@ import { ImagePickerField } from "@/components/media/image-picker-field";
 import { Badge } from "@/components/ui/badge";
 import { SideDrawer } from "@/components/ui/side-drawer";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Card, CardContent } from "@/components/ui/card";
 import { DateField } from "@/components/ui/date-picker";
 import { FormField } from "@/components/ui/form-field";
@@ -855,32 +856,22 @@ export function TravelManager({
                   </FormField>
 
                   <FormField id="travel-depart-at" label="出发时间" error={errorOf("departAt")}>
-                    <Input
+                    <DatePicker
                       id="travel-depart-at"
-                      type="datetime-local"
+                      withTime
                       value={draft.departAt}
-                      aria-invalid={
-                        errorOf("departAt") ? true : undefined
-                      }
-                      aria-describedby={errorOf("departAt") ? "travel-depart-at-error" : undefined}
-                      onChange={(event) =>
-                        patchDraft({ departAt: event.target.value })
-                      }
+                      placeholder="选择出发时间"
+                      onChange={(next) => patchDraft({ departAt: next })}
                     />
                   </FormField>
 
                   <FormField id="travel-arrive-at" label="到达时间" error={errorOf("arriveAt")}>
-                    <Input
+                    <DatePicker
                       id="travel-arrive-at"
-                      type="datetime-local"
+                      withTime
                       value={draft.arriveAt}
-                      aria-invalid={
-                        errorOf("arriveAt") ? true : undefined
-                      }
-                      aria-describedby={errorOf("arriveAt") ? "travel-arrive-at-error" : undefined}
-                      onChange={(event) =>
-                        patchDraft({ arriveAt: event.target.value })
-                      }
+                      placeholder="选择到达时间"
+                      onChange={(next) => patchDraft({ arriveAt: next })}
                     />
                   </FormField>
 

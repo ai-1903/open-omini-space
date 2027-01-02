@@ -172,14 +172,22 @@ export default async function ArticlesPage(
           <>
             <div className="hidden lg:block">
               <ListTable className="table-fixed">
-                <colgroup><col className="w-21" /><col /><col /><col /><col /><col /><col /></colgroup>
+                <colgroup>
+                  <col className="w-21" />
+                  <col />
+                  <col className="w-24" />
+                  <col className="w-16" />
+                  <col className="w-28 xl:w-32" />
+                  <col className="w-28 xl:w-32" />
+                  <col className="w-11 pointer-fine:hidden" />
+                </colgroup>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent">
+                  <TableRow>
                     <TableHead scope="col" colSpan={2}>标题</TableHead>
-                    <TableHead scope="col" className="w-21 border-b border-border/70 text-xs text-muted-foreground">状态</TableHead>
-                    <TableHead scope="col" className="w-15 border-b border-border/70 text-right text-xs text-muted-foreground">观看</TableHead>
-                    <TableHead scope="col" className="w-22 border-b border-border/70 text-xs text-muted-foreground xl:w-29">发布时间</TableHead>
-                    <TableHead scope="col" className="w-22 border-b border-border/70 text-xs text-muted-foreground xl:w-29">更新时间</TableHead>
+                    <TableHead scope="col">状态</TableHead>
+                    <TableHead scope="col" className="text-right">观看</TableHead>
+                    <TableHead scope="col">发布时间</TableHead>
+                    <TableHead scope="col">更新时间</TableHead>
                     <ListActionHeading />
                   </TableRow>
                 </TableHeader>

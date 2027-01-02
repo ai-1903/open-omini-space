@@ -22,6 +22,6 @@
   "src/lib/db/schema.ts": 1,
   "src/lib/settings/hero.ts": 1,
   "src/lib/settings/login-screen.ts": 5,
-  "src/lib/settings/theme.ts": 22,
+  "src/lib/settings/theme.ts": 24,
   "src/proxy.ts": 2
 }

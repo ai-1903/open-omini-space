@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
  */
 
 /** 项与项之间的间距（像素）。 */
-const GAP = 12;
+const GAP = 2;
 
 /**
  * 骨架屏每一块的高度（像素）。
@@ -326,12 +326,12 @@ export function GalleryMasonry({
  */
 function MasonrySkeleton() {
   return (
-    <div aria-hidden className="columns-1 gap-3 sm:columns-2 lg:columns-3">
+    <div aria-hidden className="columns-1 gap-0.5 sm:columns-2 lg:columns-3">
       {SKELETON_HEIGHTS.map((height, index) => (
         // 高度是一串固定常量，下标就是这一块的身份 —— 拿它当 key 是稳的。
         <span
           key={index}
-          className="mb-3 block break-inside-avoid animate-pulse rounded-xl bg-muted-foreground/15"
+          className="mb-0.5 block break-inside-avoid animate-pulse bg-muted-foreground/15"
           style={{ height }}
         />
       ))}
@@ -391,7 +391,7 @@ function GalleryTile({
 
   return (
     <figure
-      className="group absolute overflow-hidden rounded-xl bg-muted"
+      className="group absolute overflow-hidden bg-muted"
       style={{
         left: item.x,
         top: item.y,

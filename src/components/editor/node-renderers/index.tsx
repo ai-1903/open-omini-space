@@ -128,14 +128,18 @@ export function installNodeRenderers(): void {
       getKey: () => string;
     }) {
       /*
-        ⚠️ 走 `exportJSON()` 取属性，不去读实例上的私有字段。
-
-        haklex 打包之后那些字段名是压缩过的（`__bannerType` 之类都不可依赖），
-        而 `exportJSON()` 是它对外稳定的形状 —— 也正是我们写进数据库的那个形状。
+        注意：走 `exportJSON()` 取属性，不读取实例上的私有字段。
+        haklex 打包后字段名会被压缩，`exportJSON()` 是对外稳定的结构。
+        同时须将 `key` 从展开对象中剥离（如 `DownloadCardNode` 的密码/文件 key）：
+        React 禁止在 `{...props}` 中包含保留字 `key`，剥离后通过 `fileKey` 透传。
       */
+      const raw = this.exportJSON() as Record<string, unknown>;
+      const { key: rawKey, ...restProps } = raw;
+
       return (
         <View
-          {...(this.exportJSON() as Record<string, unknown>)}
+          {...restProps}
+          fileKey={typeof rawKey === "string" ? rawKey : undefined}
           /*
             ⚠️ `nodeKey` 是**额外**给的，不在 exportJSON 里。
 

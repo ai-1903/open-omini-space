@@ -47,7 +47,7 @@ import {
 } from "@/components/editor/node-renderers/gallery";
 import { MediaGalleryModal } from "@/components/media/media-gallery-modal";
 import { usePickerBridge } from "@/components/media/use-picker";
-import { InsertMenu } from "@/components/editor/insert-menu";
+import { type InsertMenuEntry } from "@/components/editor/insert-menu";
 import { LinkCardPicker } from "@/components/editor/link-card-picker";
 import type { PopoverDocumentRect } from "@/hooks/use-popover-position";
 import {
@@ -566,7 +566,11 @@ function restoreSelection(
 }
 
 
-export function EditorToolbar() {
+export function EditorToolbar({
+  mode = "home",
+}: {
+  mode?: "home" | "insert";
+} = {}) {
   const [editor] = useLexicalComposerContext();
 
   /*
@@ -1203,21 +1207,129 @@ export function EditorToolbar() {
     return elementFormat === value;
   };
 
-  return (
-    <div className="flex flex-wrap items-center gap-0.5">
-      {/* 历史 */}
-      <ToolButton
-        label="撤销"
-        icon={UndoIcon}
-        onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)}
-      />
-      <ToolButton
-        label="重做"
-        icon={RedoIcon}
-        onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)}
-      />
+  const insertEntries: InsertMenuEntry[] = [
+    {
+      id: "image",
+      label: "图片",
+      icon: ImageIcon,
+      onPick: () => setOpenGallery(true),
+    },
+    {
+      id: "callout",
+      label: "提示区",
+      icon: MessageSquareWarningIcon,
+      onPick: () => insertCallout(),
+    },
+    {
+      id: "table",
+      label: "表格",
+      icon: TableIcon,
+      onPick: () => insertTable(),
+    },
+    {
+      id: "hr",
+      label: "分隔线",
+      icon: MinusIcon,
+      onPick: () => insertNode(() => createHorizontalRuleNode()),
+    },
+    {
+      id: "banner",
+      label: "横幅",
+      icon: MegaphoneIcon,
+      onPick: () =>
+        insertNode(() => createBanner("note", DEFAULT_BLOCK_CONTENT)),
+    },
+    {
+      id: "tag",
+      label: "标签",
+      icon: TagIcon,
+      onPick: () => insertNode(() => createTag(DEFAULT_TAG_TEXT)),
+    },
+    {
+      id: "katex-inline",
+      label: "行内公式",
+      icon: SigmaIcon,
+      onPick: () => insertFormula(false),
+    },
+    {
+      id: "katex-block",
+      label: "居中公式",
+      icon: RadicalIcon,
+      onPick: () => insertFormula(true),
+    },
+    {
+      id: "spoiler",
+      label: "剧透",
+      icon: EyeOffIcon,
+      disabled: !hasTextSelection,
+      onPick: () => {
+        insertSpoiler(editor);
+        editor.focus();
+      },
+    },
+    {
+      id: "gallery",
+      label: "相册",
+      icon: ImagesIcon,
+      onPick: () => void insertGallery(),
+    },
+    {
+      id: "chat",
+      label: "对话",
+      icon: MessagesSquareIcon,
+      onPick: () => void insertChat(),
+    },
+    {
+      id: "article-card",
+      label: "文章卡片",
+      icon: NewspaperIcon,
+      onPick: (anchor) => setOpenPicker({ anchor }),
+    },
+    {
+      id: "download-card",
+      label: "下载卡片",
+      icon: DownloadIcon,
+      onPick: () => void insertDownloadCard(),
+    },
+  ];
 
-      <Divider />
+  return (
+    <div className="flex flex-nowrap items-center gap-0.5 whitespace-nowrap">
+      {mode === "insert" ? (
+        insertEntries.map((entry) => {
+          const Icon = entry.icon;
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              disabled={entry.disabled}
+              title={entry.label}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                if (!entry.disabled) entry.onPick(event.currentTarget);
+              }}
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span>{entry.label}</span>
+            </button>
+          );
+        })
+      ) : (
+        <>
+          {/* 历史 */}
+          <ToolButton
+            label="撤销"
+            icon={UndoIcon}
+            onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)}
+          />
+          <ToolButton
+            label="重做"
+            icon={RedoIcon}
+            onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)}
+          />
+
+          <Divider />
 
       {/*
         字体与字号。
@@ -1244,7 +1356,7 @@ export function EditorToolbar() {
         <SelectTrigger
           size="sm"
           aria-label="字体"
-          className="h-7 w-[4.5rem] shrink-0 border-none px-1.5 text-xs text-muted-foreground shadow-none"
+          className="h-7 w-[4.5rem] shrink-0 border-none bg-transparent! px-1.5 text-xs text-muted-foreground shadow-none hover:bg-muted! hover:text-foreground data-[popup-open]:bg-muted! data-[popup-open]:text-foreground"
         >
           <SelectValue placeholder="字体" />
         </SelectTrigger>
@@ -1274,7 +1386,7 @@ export function EditorToolbar() {
         <SelectTrigger
           size="sm"
           aria-label="段落级别"
-          className="h-7 w-[5.5rem] shrink-0 border-none px-1.5 text-xs text-muted-foreground shadow-none"
+          className="h-7 w-[5.5rem] shrink-0 border-none bg-transparent! px-1.5 text-xs text-muted-foreground shadow-none hover:bg-muted! hover:text-foreground data-[popup-open]:bg-muted! data-[popup-open]:text-foreground"
         >
           <SelectValue placeholder="正文" />
         </SelectTrigger>
@@ -1430,151 +1542,8 @@ export function EditorToolbar() {
         选项的定义与选中判据仍只有一份。
       */}
       <AlignMenu entries={ALIGNMENTS} isActive={alignActive} onAlign={setAlign} />
-
-      <Divider />
-
-      {/*
-        插入类的东西收进一个溢出菜单。
-
-        它们是**一次性的** —— 一篇文章里插几次表格、几次公式就完了，而加粗、列表
-        那些是边写边按的。十来个插入按钮平铺在工具栏上，占掉的是每一次写作都要经过
-        的位置，换来的却是偶尔才按一次的东西。
-
-        本表不含提示区与图片：两者属于反复出现的动作，已移至常驻工具栏
-        引用 / 代码块旁边（见上方说明）。后续若需移动其他项，先判断其类别 ——
-        一处少一项、别处多一项，作者才不会在同一个动作的两个入口之间犹豫。
-      */}
-      <InsertMenu
-        entries={[
-          {
-            id: "banner",
-            label: "横幅",
-            icon: MegaphoneIcon,
-            onPick: () =>
-              insertNode(() => createBanner("note", DEFAULT_BLOCK_CONTENT)),
-          },
-          {
-            id: "tag",
-            label: "标签",
-            icon: TagIcon,
-            onPick: () => insertNode(() => createTag(DEFAULT_TAG_TEXT)),
-          },
-          {
-            id: "katex-inline",
-            label: "行内公式",
-            icon: SigmaIcon,
-            /*
-              ⚠️ 不弹表单 —— 插一条空的，光标直接进编辑态。
-
-              公式是边写边看的东西：先弹一个框让作者盲填一段 LaTeX、确定之后才看到
-              结果，等于把「写」与「看」分成两步，而他本来只需要一步。见
-              `lib/lexical/katex-node.ts` 的 `insertKatexNode`。
-            */
-            onPick: () => insertFormula(false),
-          },
-          {
-            id: "katex-block",
-            label: "居中公式",
-            icon: RadicalIcon,
-            onPick: () => insertFormula(true),
-          },
-          {
-            id: "spoiler",
-            label: "剧透",
-            icon: EyeOffIcon,
-            /*
-              剧透无表单，且仅在选中文字时可用（站主 2026-09-20 定）。
-
-              先前保留过「放一个空的，让光标落进去接着打字」一条路径，实做不成：
-              空的行内元素节点在 Lexical 里无位置可落光标，进去也写不出字，屏幕上
-              只剩一条盖着的细边 —— 作者看到的是「按了没反应，还多出一条删不掉的黑
-              条」，正文里平白多出一块排版。去掉之后，正文里不会再出现无内容的剧透。
-
-              未选中文字时置灰，把「为何按不动」提前说出来。
-            */
-            /*
-              剧透走的是 `insertSpoiler`，不是 `insertNode`。
-
-              选中文字之后按下去有两个方向：选中的文字本就被剧透包着即拆掉，否则即
-              包上。该函数把两种一起管了，见 `blocks.ts`。
-            */
-            /*
-              插入之后必须把焦点还给编辑器，与浮层几处同一个规矩。
-
-              点菜单会让可编辑区失焦（菜单在 `onMouseDown` 里拦了默认行为，选区还在，
-              但浏览器里的真光标停在触发按钮上）。不还回去的话，接着敲的字哪儿也去
-              不了。
-            */
-            disabled: !hasTextSelection,
-            onPick: () => {
-              insertSpoiler(editor);
-              editor.focus();
-            },
-          },
-          {
-            id: "gallery",
-            label: "相册",
-            icon: ImagesIcon,
-            /*
-              ⚠️ 插进来的默认是**横排**（`LAYOUT_ROW`），不是网格。
-
-              相册在文章里的作用是「一次给几张」，横着一条读起来像带子、看不完可以
-              滑；网格会让它变成一块占满屏幕的方块，把正文冲散。作者想要网格可以去
-              块上的省略号里改，而反过来（默认网格、想变横排）更多的是一种修正。
-
-              📌 选择器是**多选**的，顺序就是作者点选的顺序 —— 而那就是图片在
-              这一块里的排列顺序。
-            */
-            onPick: () => void insertGallery(),
-          },
-          {
-            id: "chat",
-            label: "对话",
-            icon: MessagesSquareIcon,
-            onPick: () => void insertChat(),
-          },
-          /*
-            本项是文章卡片，不是链接卡片。
-
-            两个东西技术上同源（都落成一张带图带字的卡），但属于两个功能、两种版式：
-
-              文章卡片  从本站挑一篇（文章 / 随笔 / 瞬息），左边固定 4:3 封面
-              链接卡片  一条孤立的站外地址，前台现去抓 SEO 信息，不带图标位
-
-            本项先前叫「链接卡片」，而且图标与下面真正的「链接」一项是同一个。
-            作者点进去看到的是「挑一篇本站文章」，与名字对不上。
-          */
-          {
-            id: "article-card",
-            label: "文章卡片",
-            icon: NewspaperIcon,
-            onPick: (anchor) => setOpenPicker({ anchor }),
-          },
-          {
-            id: "download-card",
-            label: "下载卡片",
-            icon: DownloadIcon,
-            onPick: () => void insertDownloadCard(),
-          },
-          {
-            id: "table",
-            label: "表格",
-            icon: TableIcon,
-            onPick: () => insertTable(),
-          },
-          {
-            id: "hr",
-            label: "分隔线",
-            icon: MinusIcon,
-            /*
-              ⚠️ 直接造节点，**不**派发 `INSERT_HORIZONTAL_RULE_COMMAND`。
-              那条命令本仓没人监听 —— 见 `config.ts` 里 `createHorizontalRuleNode`
-              那段。派发出去只会静默失败。
-            */
-            onPick: () => insertNode(() => createHorizontalRuleNode()),
-          },
-        ]}
-      />
+        </>
+      )}
 
       {openPicker ? (
         <LinkCardPicker

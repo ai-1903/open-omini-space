@@ -4,13 +4,18 @@ import {
   ArrowLeftIcon,
   CalendarDaysIcon,
   CheckIcon,
-  DownloadIcon,
+  CopyrightIcon,
+  CreditCardIcon,
   ExternalLinkIcon,
+  FileTextIcon,
+  GlobeIcon,
   Loader2Icon,
   SendIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  TagsIcon,
   Trash2Icon,
   UndoIcon,
-  UploadIcon,
   WandSparklesIcon,
 } from "lucide-react";
 import type { LexicalEditor } from "lexical";
@@ -18,7 +23,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-import { ArticleSettings } from "@/components/editor/article-settings";
+import {
+  useArticleSettingsPanels,
+  type ArticleSettingsProps,
+} from "@/components/editor/article-settings";
 import {
   applyReviewSuggestion,
   DIGEST_SLUG_TAKEN_MESSAGE,
@@ -52,7 +60,6 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { FILL_PREVIEW_LENGTH } from "@/components/editor/seo-section";
-import { useEditorToolbar } from "@/hooks/use-editor-toolbar";
 import {
   createArticleAction,
   deleteArticleAction,
@@ -65,7 +72,6 @@ import { $buildAiTextContext, $readAiContextText } from "@/lib/lexical/ai-contex
 import { $readReviewBlocks } from "@/lib/lexical/review-nodes";
 import { collectPlainText, firstBlockText } from "@/lib/lexical/plain-text";
 import { EMPTY_DOCUMENT } from "@/lib/lexical/config";
-import { exportMarkdownFile, importMarkdownFile } from "@/lib/lexical/transfer";
 import type { CategoryNode } from "@/lib/services/categories";
 import {
   MAX_EXCERPT_LENGTH,
@@ -181,8 +187,6 @@ export function ArticleEditor({
     article?.publishedAt ?? null,
   );
 
-  // 与顶栏那个开关共享同一份状态（见 hooks/use-editor-toolbar.ts）。
-  const toolbarOpen = useEditorToolbar();
   const [saveState, setSaveState] = React.useState<SaveState>("idle");
 
   // 与上一次服务端确认的内容是否有差异，用于「离开前提醒」和未保存指示。
@@ -819,67 +823,6 @@ export function ArticleEditor({
             <ExternalLinkIcon className="size-3" />
           </Link>
         ) : null}
-      </div>
-
-      {/*
-        ── 文件操作与保存状态 ────────────────────────────────────────────
-        放在标题行**上面**、编辑器**外面**。
-
-        原先它们在编辑器的工具栏里，与格式按钮挤在一行 —— 那是两个节奏不同的
-        东西：格式按钮是「我正在改这一句」时按的，而导入导出与保存是「这一篇
-        整体」的操作。混在一起时，找格式按钮要先在一排图标里跳过「导入」「导出」。
-
-        它在那个为右侧工具栏让位的容器**之外**：让位是为了正文排版宽度平滑，
-        而这一行与正文无关，跟着一起缩进来回跳只会显得晃。
-
-        ⚠️ 导入导出需要 editor 实例，而这里在 `LexicalComposer` 外面，拿不到
-        context —— 所以由 `RichTextEditor` 通过 `onEditorReady` 把它交出来。
-
-        ⚠️ 箭头的方向按**用户视角**取：导入是内容进来（向下），导出是内容出去
-        （向上）。按「往服务器上传 / 从服务器下载」的视角会正好取反 —— 那个视角
-        把服务器当成了主体，而按这两个按钮的是坐在这一端的作者。
-      */}
-      <div
-        className={cn(
-          "mb-3 flex flex-wrap items-center gap-2 transition-[padding] duration-(--duration-slow) ease-standard",
-          /*
-            ⚠️ 这一行**也要**为右侧工具栏让位，先前它没有，理由是「这一行与正文无关，
-            跟着一起缩回来回跳只会显得晃」（原注释）。
-
-            那个理由不成立：右侧那个面板是**浮在上面**的，不让位它不是「并排」而是
-            **盖住** —— 保存状态就在这一行的最右边（`ml-auto`），展开一次就看不见了。
-            而「刚才保存成功没有」正是展开工具栏时最想知道的一件事。
-
-            跟着一起缩进确实会动，但那是**位移**；被盖住是**消失**。两者不是一回事。
-          */
-          toolbarOpen ? "lg:pr-[21rem]" : "lg:pr-0",
-        )}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!editor}
-          onClick={() => editor && importMarkdownFile(editor)}
-          title="读入一个 Markdown 文件，替换当前正文"
-        >
-          <DownloadIcon className="size-3.5" />
-          导入
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!editor}
-          onClick={() =>
-            editor && exportMarkdownFile(editor, `${shownSlug || "article"}.md`)
-          }
-          title="导出为 Markdown 文件。公式、剧透等扩展节点无法被 Markdown 表达，导出后会变成文本"
-        >
-          <UploadIcon className="size-3.5" />
-          导出
-        </Button>
 
         <div className="ml-auto pl-2">
           <SaveIndicator state={saveState} dirty={hasUnsaved} />
@@ -887,26 +830,272 @@ export function ArticleEditor({
       </div>
 
       {/*
-        标题、slug 与正文共用这一个容器，因此三者会一起为右侧工具栏让出空间。
-        分成两个容器的话，标题会横穿到工具栏底下，被悬浮面板压住。
-
-        用内边距而非改变宽度：正文的排版宽度平滑变化，不会在折叠瞬间跳一帧。
+        WPS 通栏 Ribbon 固定在最顶部且不受右侧工具抽屉挤压；标题、slug 与正文通过
+        `headerSlot` + `contentWrapperClassName` 共用下方阅读版心，并在右侧抽屉
+        展开时平滑让出内边距。
       */}
-      <div
-        className={cn(
-          "transition-[padding] duration-(--duration-slow) ease-standard",
-          toolbarOpen ? "lg:pr-[21rem]" : "lg:pr-0",
-        )}
+      <ArticleSettingsHost
+        article={article}
+        editor={editor}
+        siteTitle={siteTitle}
+        categoryTree={categoryTree}
+        initialCategoryIds={initialCategoryIds}
+        initialTags={initialTags}
+        initialRelated={initialRelated}
+        albumItems={albumItems}
+        initialCover={initialCover}
+        albumTotal={albumTotal}
+        time={time}
+        commitRef={metaCommitRef}
+        onDirtyChange={setMetaDirty}
+        externalFreePreview={externalFreePreview}
       >
-        {/* ── 标题与 slug：始终可见，不在折叠面板内 ──────────────────────── */}
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="title" className="sr-only">
-              标题
-            </Label>
-            {/*
-            带边框的输入框，用更大的字号和高度把标题的层级抬起来 —— 它是这篇
-            文章最重要的字段，视觉上不该和 slug 长得一样。
+        {(panels) => (
+          <div>
+            <RichTextEditor
+          value={content}
+          onChange={handleContentChange}
+          onBlur={handleContentBlur}
+          ariaLabel="正文"
+          aiTitle={title}
+          onEditorReady={setEditor}
+          onStartPayAtBlock={handleStartPayAtBlock}
+          bodyClassName="mx-auto w-full sm:max-w-[calc(var(--article-page-width)+5rem)]"
+          primaryAction={
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={statusPending || saveState === "saving"}
+                onClick={() =>
+                  status === "published"
+                    ? void handleStatusChange("draft")
+                    : void saveEverything("draft")
+                }
+                className="hidden sm:inline-flex"
+              >
+                {status === "published" ? (
+                  <>
+                    <UndoIcon data-icon="inline-start" />
+                    降级为草稿
+                  </>
+                ) : (
+                  "保存草稿"
+                )}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={saveState === "saving"}
+                onClick={() => void saveEverything("published")}
+              >
+                {saveState === "saving" ? (
+                  <Loader2Icon className="animate-spin" data-icon="inline-start" />
+                ) : status === "published" ? (
+                  <CheckIcon data-icon="inline-start" />
+                ) : (
+                  <SendIcon data-icon="inline-start" />
+                )}
+                {saveState === "saving"
+                  ? "保存中…"
+                  : status === "published"
+                    ? "保存并更新"
+                    : "发布"}
+              </Button>
+            </div>
+          }
+          toolCategories={[
+            {
+              id: "summary",
+              label: "摘要与状态",
+              description: "管理文章摘要、发布状态与危险操作。",
+              icon: <FileTextIcon />,
+              content: (
+                <div className="space-y-5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="excerpt">
+                        摘要
+                        <span className="ml-1 font-normal text-muted-foreground">
+                          可选
+                        </span>
+                      </Label>
+
+                      <div className="flex items-center gap-1">
+                        {digest.visible("excerpt") ? (
+                          <DigestFieldButton
+                            field="excerpt"
+                            view={digest.view("excerpt")}
+                            onRun={() => digest.run("excerpt")}
+                          />
+                        ) : null}
+
+                        {editor === null ? null : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-[11px] text-muted-foreground"
+                            onClick={() => {
+                              const text = readFirstBlock(editor);
+                              if (text === "") return;
+                              setExcerpt(truncateText(text, FILL_PREVIEW_LENGTH));
+                              setDirty(true);
+                            }}
+                          >
+                            <WandSparklesIcon className="size-3" />
+                            获取
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    <Textarea
+                      id="excerpt"
+                      value={excerpt}
+                      rows={3}
+                      disabled={digest.view("excerpt").status === "loading"}
+                      maxLength={MAX_EXCERPT_LENGTH}
+                      onChange={(e) => {
+                        setExcerpt(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder="将呈现于列表页与搜索结果中的一句话。"
+                      className="text-xs"
+                    />
+                    <DigestFieldNotice
+                      view={digest.view("excerpt")}
+                      undoLabel="摘要：撤销生成"
+                      onUndo={() => digest.undo("excerpt")}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="status">状态</Label>
+                    <Select
+                      value={status}
+                      onValueChange={(value) => {
+                        setStatus(value as ArticleStatus);
+                        setDirty(true);
+                      }}
+                      items={STATUS_OPTIONS}
+                    >
+                      <SelectTrigger
+                        id="status"
+                        className="w-full"
+                        disabled={statusPending}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STATUS_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <Badge
+                        variant={status === "published" ? "default" : "secondary"}
+                      >
+                        {status === "published" ? "已发布" : "草稿"}
+                      </Badge>
+                      {publishedAt ? (
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {formatDate(publishedAt, time)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 border-t border-border/60 pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={statusPending || saveState === "saving"}
+                      onClick={() =>
+                        status === "published"
+                          ? void handleStatusChange("draft")
+                          : void saveEverything("draft")
+                      }
+                    >
+                      {status === "published" ? (
+                        <>
+                          <UndoIcon data-icon="inline-start" />
+                          降级为草稿
+                        </>
+                      ) : (
+                        "保存草稿"
+                      )}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      disabled={deleting}
+                      onClick={() => void handleDelete()}
+                    >
+                      <Trash2Icon data-icon="inline-start" />
+                      {deleting ? "删除中…" : "删除文章"}
+                    </Button>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: "settings",
+              label: "文章设置",
+              description: "封面、发布日期、分类、标签、关联阅读与置顶。",
+              icon: <SlidersHorizontalIcon />,
+              content: panels.general,
+            },
+            {
+              id: "commerce",
+              label: "订阅和付费",
+              description: "配置文章付费保护与试读范围。",
+              icon: <CreditCardIcon />,
+              content: panels.commerce,
+            },
+            {
+              id: "metadata",
+              label: "元数据",
+              description: "文章有效期、技术参与说明、年龄限制与自定义横幅。",
+              icon: <TagsIcon />,
+              content: panels.metadata,
+            },
+            {
+              id: "copyright",
+              label: "版权声明",
+              description: "版权协议声明与访客标识水印。",
+              icon: <CopyrightIcon />,
+              content: panels.copyright,
+            },
+            {
+              id: "seo",
+              label: "推流优化",
+              description: "搜索引擎与分享卡片的标题、描述设置。",
+              icon: <GlobeIcon />,
+              content: panels.seo,
+            },
+            {
+              id: "review",
+              label: "审阅",
+              description: "内容审查与补充、移除、润色建议。",
+              icon: <ShieldCheckIcon />,
+              content: <ReviewPanel controller={review} />,
+            },
+          ]}
+          headerSlot={
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="title" className="sr-only">
+                  标题
+                </Label>
+                {/*
+                带边框的输入框，用更大的字号和高度把标题的层级抬起来 —— 它是这篇
+                文章最重要的字段，视觉上不该和 slug 长得一样。
 
             字号必须在 `md:` 断点重新声明：原生 `input` 也受 Tailwind 的基准字号影响，而
             `cn()` 只是拼接类名、不做冲突合并（它不是 tailwind-merge），所以
@@ -1032,339 +1221,63 @@ export function ArticleEditor({
             ) : null}
           </div>
 
-          <DigestFieldNotice
-            view={digest.view("slug")}
-            undoLabel="Slug：撤销生成"
-            onUndo={() => digest.undo("slug")}
-          />
-        </div>
-
-        <div className="mt-4">
-          {/* 补偿编辑器与前台两侧内边距的差值：2 × (4rem − 1.5rem)。 */}
-          <div className="mx-auto w-full sm:max-w-[calc(var(--article-page-width)+5rem)]">
-            <RichTextEditor
-              value={content}
-              onChange={handleContentChange}
-              onBlur={handleContentBlur}
-              ariaLabel="正文"
-              aiTitle={title}
-              onEditorReady={setEditor}
-              onStartPayAtBlock={handleStartPayAtBlock}
-              collapseAnimation
-            />
-          </div>
-
-          {/* ── 右侧悬浮工具栏：摘要 / 状态 / 删除 ────────────────────────── */}
-          <aside
-            /*
-              本标记供浮层定位使用，不要删。
-
-              `use-popover-position` 靠本标记把工具栏弹出的浮层让到本栏左边。编辑器
-              工具栏一层是 `sticky z-20`，自己构成层叠上下文，浮层写在里面的
-              `z-50` 出不去，于是被 DOM 里更靠后的本栏盖住。见该钩子的文件头。
-            */
-            data-editor-rail=""
-            className={cn(
-              "z-20 lg:fixed lg:right-6 lg:top-[5.5rem] lg:w-[19rem]",
-              "max-lg:mt-4 max-lg:w-full",
-              "lg:transition-transform lg:duration-(--duration-base)",
-              !toolbarOpen && "lg:translate-x-[calc(100%+1.5rem)]",
-            )}
-          >
-            {/*
-              高度上限加滚动。
-
-              面板从左侧顶部固定开始，内容比屏幕高时，底部的按钮会跑到屏幕外面 —— 而
-              那里正好是「发布」和「删除」。11 项设置叠起来必然超过一屏，所以这一层不是
-              可选的。
-
-              限值比弹窗更保守（扣掉页头与上下留白），因为它贴在 `top-[5.5rem]`，
-              可用高度本来就是视口高度减去那个偏移。
-            */}
-            <div className="max-h-[calc(100dvh-7rem)] space-y-4 overflow-y-auto rounded-xl border border-border/70 bg-card/95 p-4 shadow-sm backdrop-blur-md">
-              {/* --- 摘要 --- */}
-              {/*
-                ⚠️ 摘要**只有这一个框**。
-
-                它此前有两个：这一个，以及 `ArticleSettings` 里「摘要与 SEO」那一
-                块的另一个（`#meta-excerpt`）。两份 state、两条写入路径，改的是同一
-                个字段 —— 最后一次写入赢，而另一个框还显示着旧值，读起来像「改了没
-                生效」。
-
-                归在这里而不是那里，有两个理由：它本来就是**列表页与搜索结果里的
-                一句话**，不只是 SEO 元数据（SEO 描述留空时才拿它兜底）；更要紧的是
-                新建文章时那一整块面板不渲染（它写的每一项都要 `article.id`），而
-                摘要那时就该能填。
-              */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="excerpt">
-                    摘要
-                    <span className="ml-1 font-normal text-muted-foreground">
-                      可选
-                    </span>
-                  </Label>
-
-                  {/*
-                    「获取」按钮绑在**编辑器**上，不绑在工具栏上：它读的是正文第一段，
-                    而正文只有编辑器知道。
-                  */}
-                  <div className="flex items-center gap-1">
-                    {digest.visible("excerpt") ? (
-                      <DigestFieldButton
-                        field="excerpt"
-                        view={digest.view("excerpt")}
-                        onRun={() => digest.run("excerpt")}
-                      />
-                    ) : null}
-
-                    {editor === null ? null : (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-[11px] text-muted-foreground"
-                        onClick={() => {
-                          const text = readFirstBlock(editor);
-                          if (text === "") return;
-                          setExcerpt(truncateText(text, FILL_PREVIEW_LENGTH));
-                          setDirty(true);
-                        }}
-                      >
-                        <WandSparklesIcon className="size-3" />
-                        获取
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                <Textarea
-                  id="excerpt"
-                  value={excerpt}
-                  rows={3}
-                  /* 生成中禁用，理由同标题。 */
-                  disabled={digest.view("excerpt").status === "loading"}
-                  maxLength={MAX_EXCERPT_LENGTH}
-                  onChange={(e) => {
-                    setExcerpt(e.target.value);
-                    setDirty(true);
-                  }}
-                  placeholder="将呈现于列表页与搜索结果中的一句话。"
-                  className="text-xs"
-                />
-
-                <DigestFieldNotice
-                  view={digest.view("excerpt")}
-                  undoLabel="摘要：撤销生成"
-                  onUndo={() => digest.undo("excerpt")}
-                />
-              </div>
-
-              {/* --- 状态：变更即生效 --- */}
-              <div className="space-y-1.5">
-                <Label htmlFor="status">状态</Label>
-                <Select
-                  value={status}
-                  /*
-                    只改本地。落库交给下方的按钮：发布状态、正文、摘要属于同一次保存，
-                    分别提交会让「存好与否」变成几个各自独立的问题，而作者关心的是
-                    整篇的状态。
-
-                    下方两个按钮各自带明确的目标状态，都立即提交：主按钮按 published
-                    提交（草稿态按下即发布），「保存草稿」按 draft 提交。
-                  */
-                  onValueChange={(value) => {
-                    setStatus(value as ArticleStatus);
-                    setDirty(true);
-                  }}
-                  /*
-                    `items` 是收起态显示中文标签的必要条件。Base UI 从**已渲染的**
-                    `SelectItem` 上取标签，而弹出层要打开才挂载 —— 没有这个 prop，
-                    收起时它会退回打印原始值，于是选项卡上写着 `draft` / `published`。
-                  */
-                  items={STATUS_OPTIONS}
-                >
-                  <SelectTrigger
-                    id="status"
-                    className="w-full"
-                    disabled={statusPending}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUS_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <Badge
-                    variant={status === "published" ? "default" : "secondary"}
-                  >
-                    {status === "published" ? "已发布" : "草稿"}
-                  </Badge>
-                  {publishedAt ? (
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {formatDate(publishedAt, time)}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* --- 内容审核：提交后按补充、移除、润色分组列出建议 --- */}
-              <ReviewPanel controller={review} />
-
-              {/* --- 文章设置：封面 / 分类 / 标签 / 关联阅读 / 各类声明 --- */}
-              {/*
-                落库之后才渲染这一块（封面、分类、标签、关联阅读、各种声明）——
-                面板里的每一项都以 `article.id` 为键写库。
-
-                正常入口进来时 id 已经有了（见 `dashboard/editor/new/page.tsx`），
-                所以正常路径上这一段总是渲染；`null` 只出现在创建失败的回退路径上。
-              */}
-              {article ? (
-              <ArticleSettings
-                article={article}
-                /*
-                  ⚠️ 编辑器实例往下传，给「摘要与 SEO」那两个「获取」按钮用。
-
-                  它们要读正文的第一段，而正文只有编辑器知道。做成工具栏的一个按钮
-                  是不行的 —— 工具栏是一根位置固定的横条，与「这个页面上正在编辑的
-                  哪篇文档」没有关系。
-                */
-                editor={editor}
-                siteTitle={siteTitle}
-                categoryTree={categoryTree}
-                initialCategoryIds={initialCategoryIds}
-                initialTags={initialTags}
-                initialRelated={initialRelated}
-                albumItems={albumItems}
-                initialCover={initialCover}
-                albumTotal={albumTotal}
-                time={time}
-                /*
-                  ⚠️ 这两项是新增的，因为这块面板改成**草稿 + 一次提交**了。
-
-                  草稿住在它自己那里（控件与它一一对应），而「什么时候提交」是这一层
-                  的事 —— 保存按钮在这里。上面那个 `commitRef` 就是两者的接口，
-                  与 `onEditorReady`（编辑器把自己交给这一层）同一条形状。
-                */
-                commitRef={metaCommitRef}
-                onDirtyChange={setMetaDirty}
-                externalFreePreview={externalFreePreview}
+              <DigestFieldNotice
+                view={digest.view("slug")}
+                undoLabel="Slug：撤销生成"
+                onUndo={() => digest.undo("slug")}
               />
-              ) : (
-                <p className="rounded-lg border border-dashed border-border/70 px-3 py-2.5 text-xs text-muted-foreground">
-                  保存之后可以在这里设置封面、分类、标签与关联阅读。
-                </p>
-              )}
-
-              {/*
-                主按钮：右侧工具栏的提交入口。文案随状态变 —— 草稿态是「发布」，
-                已发布态是「保存并更新」。
-
-                正文与标题仍然是自动保存的：正文停止输入 1.5 秒落地，标题与短标识
-                失焦即存。而面板里的选项（摘要、发布状态、封面等）改了之后只停在本地，
-                等按钮提交。
-
-                分开的理由是节奏不同：选项是改完就走的，一次提交比几次各自为政的
-                请求更接近作者心里那件事。
-
-                保存时先内容后状态，理由见 `saveEverything`。
-
-                `sticky` 与 `-bottom-4`：滚动时吸附在面板底部，滚到接近末尾就停在
-                下方按钮之上。不需要 JS 去算什么时候解除吸附。
-              */}
-              {/*
-                ⚠️ `-bottom-4` 不是随手写的偏移，它修的是一处长期存在的缝。
-
-                这一块吸附时，`bottom-0` 对齐的是滚动容器的 **padding box 底边**，
-                而那个容器有 `p-4` —— 于是遮罩下方留着 16px 没有被盖住，滚动的
-                内容会从那道缝里透出来。改成负的 `bottom` 让吸附线落到 padding
-                区之外，遮罩就贴到面板真正的底边了。
-
-                用 `bottom` 而不是加 `-mb-4`：负 margin 会把下面的「操作」区一起
-                上提，两条边贴死；而 `bottom` 只影响吸附位置，自然位置分毫不动。
-              */}
-              <div className="-bottom-4 -mx-4 sticky z-10 border-t border-border/60 bg-card/95 px-4 pt-3 pb-1 backdrop-blur-md">
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={saveState === "saving"}
-                  /*
-                    主按钮按 published 提交：草稿态按下就是发布，已发布态是保存并更新。
-                    文案与目标状态都由同一个 status 决定，按下去与按钮上的字一致。
-
-                    顺序与确认框（见 `saveEverything`）：先存正文与侧栏设置，再走状态
-                    变更；后者带一次确认，发布是让文章对外可见，与原来「发布文章」按钮
-                    走的是同一条路，不新增一层。
-
-                    取消时：正文与侧栏设置已经存好，状态不变，不推送访客刷新，本地状态
-                    也不动。按下即发布只由主按钮负责。
-                  */
-                  onClick={() => void saveEverything("published")}
-                >
-                  {saveState === "saving" ? (
-                    <Loader2Icon className="animate-spin" data-icon="inline-start" />
-                  ) : status === "published" ? (
-                    <CheckIcon data-icon="inline-start" />
-                  ) : (
-                    <SendIcon data-icon="inline-start" />
-                  )}
-                  {saveState === "saving"
-                    ? "保存中…"
-                    : status === "published"
-                      ? "保存并更新"
-                      : "发布"}
-                </Button>
-              </div>
-
-              {/* --- 操作 --- */}
-              <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={statusPending || saveState === "saving"}
-                  /*
-                    草稿态：存下正文与侧栏设置，状态保持草稿。发布由上方主按钮负责，
-                    面板上因此只有一个「发布」。
-                    发布态：立即降级为草稿，沿用旧行为，不先保存。
-                  */
-                  onClick={() =>
-                    status === "published"
-                      ? void handleStatusChange("draft")
-                      : void saveEverything("draft")
-                  }
-                >
-                  {status === "published" ? (
-                    <>
-                      <UndoIcon data-icon="inline-start" />
-                      降级为草稿
-                    </>
-                  ) : (
-                    "保存草稿"
-                  )}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={deleting}
-                  onClick={() => void handleDelete()}
-                >
-                  <Trash2Icon data-icon="inline-start" />
-                  {deleting ? "删除中…" : "删除文章"}
-                </Button>
-              </div>
             </div>
-          </aside>
+          }
+          collapseAnimation
+        />
+
         </div>
-      </div>
+        )}
+      </ArticleSettingsHost>
     </div>
+  );
+}
+
+type SplitPanels = ReturnType<typeof useArticleSettingsPanels>;
+
+function ArticleSettingsPanelsActive(
+  props: ArticleSettingsProps & { children: (panels: SplitPanels) => React.ReactNode },
+) {
+  const { children, ...settingsProps } = props;
+  const panels = useArticleSettingsPanels(settingsProps);
+  return <>{children(panels)}</>;
+}
+
+function ArticleSettingsHost({
+  article,
+  children,
+  ...rest
+}: Omit<ArticleSettingsProps, "article"> & {
+  article: Article | null;
+  children: (panels: SplitPanels) => React.ReactNode;
+}) {
+  if (!article) {
+    const empty = (
+      <p className="rounded-lg border border-dashed border-border/70 px-3 py-2.5 text-xs text-muted-foreground">
+        保存文章后即可配置此项。
+      </p>
+    );
+    return (
+      <>
+        {children({
+          general: empty,
+          commerce: empty,
+          metadata: empty,
+          copyright: empty,
+          seo: empty,
+        })}
+      </>
+    );
+  }
+  return (
+    <ArticleSettingsPanelsActive article={article} {...rest}>
+      {children}
+    </ArticleSettingsPanelsActive>
   );
 }
 

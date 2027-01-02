@@ -338,26 +338,60 @@ export function SidebarNav({
         )}
         aria-label="主导航"
       >
-        {nav.map((node) =>
-          node.kind === "link" ? (
-            <NavLinkItem
-              key={node.href}
-              link={node}
-              active={node.href === activeHref}
-              collapsed={collapsed}
-              notices={notices}
-            />
-          ) : (
-            <NavGroupItem
-              key={node.id}
-              group={node}
-              pathname={pathname}
-              activeHref={activeHref}
-              collapsed={collapsed}
-              notices={notices}
-            />
-          ),
-        )}
+        {nav.map((node, index) => {
+          const SECTION_BY_KEY: Record<string, string> = {
+            articles: "内容",
+            essays: "内容",
+            books: "内容",
+            "/dashboard/pages": "内容",
+            "/dashboard/moments": "内容",
+            "/dashboard/comments": "互动",
+            users: "互动",
+            "/dashboard/commerce": "互动",
+            files: "资源",
+            "/dashboard/gallery": "资源",
+            "/dashboard/ai": "智能与扩展",
+            "/dashboard/dear-ai": "智能与扩展",
+            "/dashboard/linker": "智能与扩展",
+            apps: "智能与扩展",
+          };
+          const key = node.kind === "link" ? node.href : node.id;
+          const section = SECTION_BY_KEY[key] ?? null;
+          const prevNode = index > 0 ? nav[index - 1] : null;
+          const prevKey = prevNode
+            ? prevNode.kind === "link"
+              ? prevNode.href
+              : prevNode.id
+            : null;
+          const prevSection = prevKey ? (SECTION_BY_KEY[prevKey] ?? null) : null;
+          const showHeading = !collapsed && section !== null && section !== prevSection;
+
+          return (
+            <React.Fragment key={key}>
+              {showHeading ? (
+                <p className="shrink-0 px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/75 select-none">
+                  {section}
+                </p>
+              ) : null}
+              {node.kind === "link" ? (
+                <NavLinkItem
+                  link={node}
+                  active={node.href === activeHref}
+                  collapsed={collapsed}
+                  notices={notices}
+                />
+              ) : (
+                <NavGroupItem
+                  group={node}
+                  pathname={pathname}
+                  activeHref={activeHref}
+                  collapsed={collapsed}
+                  notices={notices}
+                />
+              )}
+            </React.Fragment>
+          );
+        })}
       </nav>
     </TooltipProvider>
   );
@@ -394,14 +428,14 @@ function NavLinkItem({
       {...(!link.fullDocument && link.noPrefetch ? { prefetch: false } : {})}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-2.5 rounded-lg text-sm transition-colors",
-        collapsed ? "justify-center p-2.5" : "px-3 py-2",
+        "relative flex shrink-0 items-center gap-2.5 rounded-lg text-[13px] transition-colors",
+        collapsed ? "h-8 justify-center px-0" : "h-8 px-2.5",
         // Nested rows sit inside a border-left rule; the icon is dropped so the
         // indent, not a second icon, carries the hierarchy.
-        nested && !collapsed && "py-1.5 pl-3",
+        nested && !collapsed && "h-7.5 pl-2.5",
         active
           ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+          : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground",
       )}
     >
       {nested && !collapsed ? null : <Icon className="size-4 shrink-0" />}
@@ -481,7 +515,7 @@ function NavGroupItem({
               href={target.href}
               aria-current={isGroupActive(pathname, group) ? "page" : undefined}
               className={cn(
-                "flex items-center justify-center rounded-lg p-2.5 text-sm transition-colors",
+                "flex h-8 shrink-0 items-center justify-center rounded-lg px-0 text-sm transition-colors",
                 isGroupActive(pathname, group)
                   ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
                   : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
@@ -502,7 +536,7 @@ function NavGroupItem({
   const FirstDestination = first.fullDocument ? "a" : Link;
 
   return (
-    <div>
+    <div className="shrink-0">
       {/*
         The label navigates; the chevron toggles. Two separate controls rather
         than one, because a link that also expands is a control that does two
@@ -521,10 +555,10 @@ function NavGroupItem({
             !expanded && activeHref === first.href ? "page" : undefined
           }
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
+            "flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
             isGroupActive(pathname, group)
               ? "font-medium text-foreground"
-              : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+              : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground",
           )}
         >
           <NavGroupIcon group={group} pathname={pathname} />
