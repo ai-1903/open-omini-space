@@ -18,8 +18,8 @@ export const UPDATE_SCREEN_PATH = "/omini-update";
 export const UPDATE_SCREEN_SEEN_KEY = "system.updateScreenSeen";
 
 export const RELEASE_SCREEN_NOTES: Readonly<Record<string, ReleaseScreenNote>> = {
-  "0.60.0-rc.3": {
-    version: "0.60.0-rc.3",
+  "0.100.0": {
+    version: "0.100.0",
     title: "欢迎来到全新 Open Omini Space",
     subtitle: "全新星海视觉语言、蝶梦编辑器 2.0 与更完善的前台扩展能力。",
     highlights: [
@@ -46,7 +46,10 @@ export const RELEASE_SCREEN_NOTES: Readonly<Record<string, ReleaseScreenNote>> =
 export function getReleaseScreenNote(version: string): ReleaseScreenNote | null {
   const trimmed = version.trim();
   if (!trimmed) return null;
-  return RELEASE_SCREEN_NOTES[trimmed] ?? null;
+  const base = trimmed.replace(/[-+].*$/, "");
+  const note = RELEASE_SCREEN_NOTES[trimmed] ?? RELEASE_SCREEN_NOTES[base];
+  if (!note) return null;
+  return { ...note, version: trimmed };
 }
 
 export function sanitizeUpdateNextPath(raw: string | null | undefined): string {
